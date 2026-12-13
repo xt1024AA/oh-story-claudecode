@@ -15,19 +15,16 @@
  *   node {SKILL_DIR}/browser-cdp/scripts/setup-cdp-chrome.js 9222
  */
 
-const fs = require("fs");
-const path = require("path");
 const { ab, sleep, evalJSONBase64, scrollLoad, getArg, localDateStamp, runCli } = require("./cdp-utils");
+const {
+  verifyPageHost,
+  findUrlByTitle,
+  buildMarkdownHeader,
+  parseCommonCli,
+  writeOutputFile,
+} = require("./long_scan_utils");
 
 const RANK_URL = "https://www.ciweimao.com/rank-index";
-
-/** 连通性 + 页面就绪自检 */
-function probePage(port) {
-  return evalJSONBase64(
-    port,
-    "JSON.stringify({host:location.host,len:(document.body&&document.body.innerText||'').length})"
-  );
-}
 
 const RANK_TYPES = [
   { id: "click", label: "点击榜", header: "点击榜" },
@@ -125,25 +122,19 @@ const RANK_SIZE = 10;
  * 榜首条目只有作者、其余条目只有题材，是页面本身的样子，不算问题。
  */
 function renderRankFile(rt, entries, urls, now) {
-  const norm = (s) => (s || "").replace(/\s+/g, "");
-  const linkOf = (entry) => urls.find((u) => norm(u.title) === norm(entry.title));
+  const linkOf = (entry) => findUrlByTitle(entry.title, urls);
   const linked = entries.filter((e) => linkOf(e)).length;
   const problems = [];
   if (entries.length < RANK_SIZE) problems.push(`只解析到 ${entries.length} 条（每榜 ${RANK_SIZE} 条）`);
   if (linked * 2 < entries.length) problems.push(`作品页链接只匹配到 ${linked} / ${entries.length} 条`);
-  const lines = [
-    `# 刺猬猫 · ${rt.label}`,
-    "",
+  const lines = buildMarkdownHeader(`刺猬猫 · ${rt.label}`, [
     `- 来源：${RANK_URL}`,
     `- 抓取时间：${now}`,
     `- 条目数：${entries.length}`,
     `- 作品页链接：${linked} / ${entries.length}`,
     `- 数据质量：${problems.length ? "[存在问题]" : "[OK]"}`,
     `- 问题摘要：${problems.length ? problems.join("；") : "无"}`,
-    "",
-    "---",
-    "",
-  ];
+  ]);
 
   for (const entry of entries) {
     lines.push(`### #${entry.rank} ${entry.title}`);
@@ -161,11 +152,18 @@ function renderRankFile(rt, entries, urls, now) {
 // ---------------------------------------------------------------------------
 
 const args = process.argv.slice(2);
-const PORT = parseInt(getArg(args, "--port") || "9222", 10);
-const OUTDIR = getArg(args, "--outdir") || ".";
+const { port: PORT, outDir: OUTDIR } = parseCommonCli(args);
 const RANKTYPE = getArg(args, "--type") || "all";
 
 function main() {
+  if (RANKTYPE !== "all" && !RANK_TYPES.some((r) => r.id === RANKTYPE)) {
+    throw new Error(`未知 --type: ${RANKTYPE}（可选：${RANK_TYPES.map((r) => r.id).join(" / ")} / all）`);
+  }
+  const targetTypes =
+    RANKTYPE === "all"
+      ? RANK_TYPES
+      : RANK_TYPES.filter((r) => r.id === RANKTYPE);
+
   console.log("\n→ 采集 刺猬猫排行榜...");
   console.log(`  URL: ${RANK_URL}`);
 
@@ -175,17 +173,7 @@ function main() {
     sleep(4000);
 
     // 连通性自检：CDP 未起/被重定向时给可操作报错，而非误报"结构已变"
-    const probe = probePage(PORT);
-    if (!probe) {
-      console.error(
-        `  ✗ CDP 无响应。请确认已用 browser-cdp 启动 Chrome（端口 ${PORT}），且 agent-browser 可用。`
-      );
-      return 0;
-    }
-    if (probe.host && probe.host.indexOf("ciweimao") === -1) {
-      console.error(`  ✗ 当前页面非刺猬猫（host=${probe.host}），可能被重定向，已跳过。`);
-      return 0;
-    }
+    if (!verifyPageHost(PORT, "ciweimao", "刺猬猫")) return 0;
 
     scrollLoad(PORT, 3);
     sleep(1000);
@@ -210,17 +198,15 @@ function main() {
 
   console.log(`  ✓ 提取 ${sections.length} 个榜单，${urls.length} 个书籍链接`);
 
-  // 筛选需要的榜单类型
-  const targetTypes =
-    RANKTYPE === "all"
-      ? RANK_TYPES
-      : RANK_TYPES.filter((r) => r.id === RANKTYPE);
-
   let written = 0;
+  let failed = 0;
+  const partialReasons = [];
   for (const rt of targetTypes) {
     try {
       const section = sections.find((s) => s.name === rt.header);
       if (!section || !section.entries.length) {
+        failed++;
+        partialReasons.push(`${rt.label}: 无数据`);
         console.log(`  ⚠ ${rt.label} 无数据，跳过`);
         continue;
       }
@@ -228,16 +214,23 @@ function main() {
       const content = renderRankFile(rt, section.entries, urls, new Date().toISOString());
 
       const filename = `刺猬猫${rt.label}_${localDateStamp()}.md`;
-      fs.mkdirSync(OUTDIR, { recursive: true });
-      const filepath = path.join(OUTDIR, filename);
-      fs.writeFileSync(filepath, content, "utf-8");
+      const filepath = writeOutputFile(OUTDIR, filename, content);
       written++;
       console.log(`  ✓ ${rt.label}：${section.entries.length} 条 → ${filepath}`);
     } catch (rankErr) {
-      console.error(`[ciweimao] ${rt.label} 处理出错，跳过: ${rankErr.message}`);
+      failed++;
+      const message = rankErr && rankErr.message ? rankErr.message : String(rankErr);
+      partialReasons.push(`${rt.label}: ${message}`);
+      console.error(`[ciweimao] ${rt.label} 处理出错，跳过: ${message}`);
     }
   }
-  return written;
+  return {
+    planned: targetTypes.length,
+    written,
+    failed,
+    partial: failed > 0,
+    partialReasons,
+  };
 }
 
 if (require.main === module) {

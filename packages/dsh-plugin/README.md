@@ -3,9 +3,17 @@
 把 [oh-story-claudecode](https://github.com/zenstory-ai/oh-story-claudecode) 的网文写作能力搬进
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的插件。
 
-> **当前状态：v0.2.8** —— 14 个 skill 随包交付（vendored + parity 校验，#7）；写作闭环核心的确定性
+> **当前状态：v0.2.9** —— 14 个 skill 随包交付（vendored + parity 校验，#7）；写作闭环核心的确定性
 > 脚本封装为 8 个 `oh_story_*` 工具（#8）；本机装机的两种 spec、真实业务结果与边界补测见
 > [`docs/verification/2026-10-05-machine-smoke.md`](docs/verification/2026-10-05-machine-smoke.md)。
+>
+> **v0.2.9 跟上上游 v0.13.2「题材包真语料校准、核心场面展开与多端部署减重」**（tag `v0.13.2`
+> = `e0b7f2d`，`agents_version: 47` / `setup_skill_version: 1.3.15`）：随包 skills 重新同步为
+> **333 个文件逐字节相同**；上游这轮删掉了 230 个 skill 文件（story-setup 91 / story-long-write 67 /
+> docs/evidence 23 / story-short-write 17），同时新增题材包真语料与核心场面信息展开。插件的
+> 执行链不受影响（8 个工具指向的 7 个脚本在 v0.13.2 仍在，hook 仍是 `story_hook_core.js` 三件套），
+> 只需跟上标点检测语义：v0.13.2 起叙述里的标准 `——` 与 `……` 不再算问题，`test-tools` 的 demo
+> 期望从 8 处命中/3 review_required 改为 7/2，标点用例改为自补非标准写法（`...`、单个 `—`）。
 >
 > **v0.2.8 跟上上游 v0.11.0「零依赖 Node.js 运行时、五端共享 Hook 与分层写作门禁」**（tag `v0.11.0`
 > = `e5a8b98`，`agents_version: 45` / `setup_skill_version: 1.3.13`）：上游把 skill 内全部 Python 脚本换成
@@ -169,7 +177,7 @@ Done in 365ms using pnpm v11.7.0
 ```powershell
 cd <本目录>
 npm pack --pack-destination <输出目录>
-dsh plugin --profile <profile> add "<输出目录>\dsh-oh-story-claudecode-0.2.8.tgz"
+dsh plugin --profile <profile> add "<输出目录>\dsh-oh-story-claudecode-0.2.9.tgz"
 ```
 
 实测输出（`npm pack`，2026-10-18 v0.2.2）：
@@ -259,8 +267,8 @@ npm script 别名，`npm test` 一次跑前四项；前提是 PATH 里有 `pnpm`
 
 仓库级守卫（根目录，环境见仓库 `AGENTS.md`）：`python scripts/lint-repo.py`（static / contracts / shared /
 numbering 四合一，v0.11.0 起替代 7 条旧脚本）、`node scripts/check-doc-budget.mjs`、
-`bash scripts/check-python-invocation.sh`、`python scripts/check-plugin-packaging.py`——本子包对它们零影响
-（#10 逐个扫描面取证），上述四类在 v0.2.8 收尾时全绿。
+`python scripts/check-plugin-packaging.py`、`bash scripts/check-story-setup-deployment.sh`——本子包对它们零影响
+（#10 逐个扫描面取证），上述四类在 v0.2.9 收尾时全绿。
 
 ## 类型声明
 

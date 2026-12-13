@@ -12,7 +12,7 @@
  *
  * 真实业务结果全部来自仓库真实内容：
  *   - `demo/长篇/…` 书目录（第 021 章，2068 字 / 目标 2300，status ready）——章节链路；
- *   - `demo/去AI味对照/改前.md`（8 处命中 / 7 blocking）与改后.md（零命中）——检测器链路；
+ *   - `demo/去AI味对照/改前.md`（7 处命中 / 2 review_required）与改后.md（零命中）——检测器链路；
  *   - 临时目录里的书副本 / 正文副本 —— 破坏性实验（fix、commit）绝不动仓库原件。
  *
  * 退出码：0 = 全绿；非 0 = 有失败（每个失败都打印名字 + 首个断言错误）。
@@ -22,7 +22,7 @@
  * 测试会短暂修改临时目录里的文件副本，仓库本身零改动。
  */
 
-import { mkdtempSync, cpSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync, statSync } from "node:fs";
+import { mkdtempSync, cpSync, rmSync, writeFileSync, appendFileSync, readFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
@@ -81,6 +81,9 @@ function freshBook(label) {
 function copyBodyFile(label) {
   const dest = join(freshDir(label), "x.md");
   cpSync(DEMO_AI_PRE, dest);
+  // v0.13.2 起标准 `——` 与 `……` 不再算标点问题，只有非标准写法才命中（单个 —、-- 与 `...`）。
+  // demo/去AI味对照/改前.md 只剩标准破折号，所以夹自己补一条非标准标点，别依赖 demo 的措辞。
+  appendFileSync(dest, "\n他停了一下...然后—才开口。\n", "utf8");
   return dest;
 }
 function degenerateFile(label) {
@@ -392,17 +395,17 @@ test("A6: wordcount checkpoint 用 project+chapter 给出剩余区间", async ()
   assert.equal(typeof value.result.target, "number");
 });
 
-test("A7: ai-patterns 在改前.md 上命中 8 处（3 review_required），exit 1 是业务结果", async () => {
+test("A7: ai-patterns 在改前.md 上命中 7 处（2 review_required），exit 1 是业务结果", async () => {
   const { defs } = makeDefs();
   // v0.11.0 的三档 severity：当前句式规则没有 hard blocking，用 review_required 门槛才触发 exit 1。
   const value = await execRegistered(defs.aiPatterns, { files: [DEMO_AI_PRE], failOn: "review_required" }, process.cwd());
   assert.equal(value.ok, true, "有发现是业务结果，不是故障");
   assert.equal(value.status, "findings");
   assert.equal(value.exitCode, 1);
-  assert.equal(value.counts.total, 8, "demo 期望 8 处命中（README）");
+  assert.equal(value.counts.total, 7, "demo 期望 7 处命中（v0.13.2 起去掉了 em-dash 命中，README 同步改为 7）");
   assert.equal(value.counts.blocking, 0, "当前风格规则没有 hard blocking");
-  assert.equal(value.counts.review_required, 3, "demo 期望 3 处 review_required");
-  assert.equal(value.result.findings.length, 8);
+  assert.equal(value.counts.review_required, 2, "demo 期望 2 处 review_required");
+  assert.equal(value.result.findings.length, 7);
   assert.ok(value.result.findings[0].file && value.result.findings[0].type, "finding 应有 file/type");
 });
 

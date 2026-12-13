@@ -69,8 +69,9 @@ const TAG = "[dsh-oh-story-claudecode]";
  * 0.2.6：跟上上游 v0.10.3「精简重复指令与培训说教」——净删减，路由表与公式保留。
  * 0.2.7：跟上上游 v0.10.3 之后的 4 个修补提交（Dashboard 表格、短篇拆文单份清单）并把白名单扩到 docs/tests。
  * 0.2.8：跟上上游 v0.11.0——随包脚本由 Python 全面转 Node，工具执行链改走 runNode，检测器加 review_required 档。
+ * 0.2.9：跟上上游 v0.13.2——题材包真语料校准与核心场面展开；vendored 333 文件；执行链无需改动。
  */
-const VERSION = "0.2.8";
+const VERSION = "0.2.9";
 
 /** 随包 skills 根目录：与 lib/ 同级。用 import.meta.url 解析，保证插件被装到别处也能读。 */
 const BUNDLED_SKILL_DIR = fileURLToPath(new URL("../skills/", import.meta.url));

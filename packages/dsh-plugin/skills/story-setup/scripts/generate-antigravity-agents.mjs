@@ -9,6 +9,7 @@ import fs from "node:fs"
 import path from "node:path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
+import { parseCapabilityList as parseSharedCapabilityList } from "./agent-gen-utils.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_SOURCE = path.resolve(SCRIPT_DIR, "../references/templates/agents")
@@ -23,18 +24,22 @@ const TOOL_MAP = new Map([
   ["Bash", ["run_command"]],
 ])
 const CAPABILITY_FIELDS = new Set(["tools", "disallowedTools"])
-const CAPABILITY_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/
 
 function fail(message) {
   process.stderr.write(`generate-antigravity-agents: ${message}\n`)
   process.exit(2)
 }
 
+const USAGE = "Usage: node generate-antigravity-agents.mjs [--source DIR] [--dest DIR] [-h|--help]\n"
+
 function parseArgs(argv) {
   const result = { source: DEFAULT_SOURCE, dest: DEFAULT_DEST }
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index]
-    if (token === "--source" || token === "--dest") {
+    if (token === "-h" || token === "--help") {
+      process.stdout.write(USAGE)
+      process.exit(0)
+    } else if (token === "--source" || token === "--dest") {
       const value = argv[++index]
       if (!value) fail(`${token} requires a path`)
       result[token.slice(2)] = path.resolve(value)
@@ -77,30 +82,11 @@ function parseFrontmatter(text, source) {
 
 function parseCapabilityList(value, field, source) {
   if (value === undefined) return []
-  if (!value) fail(`${source}: ${field}: empty or block-style capability declarations are unsupported`)
-  const match = String(value).match(/^\[\s*(.*?)\s*\]$/)
-  if (!match) fail(`${source}: ${field}: expected an inline list like [Read, Glob]`)
-  if (!match[1].trim()) return []
-  return match[1].split(",").map((rawItem) => {
-    let item = rawItem.trim()
-    if (!item) fail(`${source}: ${field}: empty capability-list item`)
-    if (item[0] === '"' || item[0] === "'") {
-      const quote = item[0]
-      if (item.length < 2 || item.at(-1) !== quote || item.slice(1, -1).includes(quote)) {
-        fail(`${source}: ${field}: malformed quoted capability ${JSON.stringify(item)}`)
-      }
-      item = item.slice(1, -1)
-    } else if (item.includes('"') || item.includes("'")) {
-      fail(`${source}: ${field}: malformed quoted capability ${JSON.stringify(item)}`)
-    }
-    if (!CAPABILITY_NAME_RE.test(item)) {
-      fail(`${source}: ${field}: invalid capability name ${JSON.stringify(item)}`)
-    }
-    if (!TOOL_MAP.has(item)) {
-      fail(`${source}: ${field}: unsupported Antigravity capability ${JSON.stringify(item)}`)
-    }
-    return item
-  })
+  try {
+    return parseSharedCapabilityList(value, field, TOOL_MAP, "Antigravity")
+  } catch (error) {
+    fail(`${source}: ${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 
 function parseInlineList(value) {
@@ -151,7 +137,7 @@ function adaptBody(body, name, tools) {
     )
     adapted = replaceRequired(
       adapted,
-      "直接降级到 WebSearch/webReader",
+      "直接改用 WebSearch/webReader",
       "返回结构化 research gap，由父会话继续",
       "step 1 fallback phrase",
     )
@@ -166,12 +152,6 @@ function adaptBody(body, name, tools) {
       /### 第三步：WebSearch\/webReader（兜底）[\s\S]*?(?=\n### 第四步：整理输出)/,
       "### 第三步：CDP 不可用时交回父会话\n\n返回 `status: \"failed\"`，在 `gaps` 中说明 CDP 不可用或页面提取失败，并给出建议检索词与候选来源类型。不要自行声称已调用联网兜底，也不要编造内容。\n",
       "step 3 WebSearch fallback section",
-    )
-    adapted = replaceRequired(
-      adapted,
-      "{google | bing | websearch}",
-      "{google | bing}",
-      "markdown search_engine enum",
     )
     adapted = replaceRequired(
       adapted,
