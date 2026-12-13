@@ -12,6 +12,111 @@ compare 链接；小节名使用 Keep a Changelog 的六个英文类别（`Added
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-05
+
+> 本版 `agents_version: 47`、`setup_skill_version: 1.3.15`。更新技能包后即可直接使用；如需将按真实爆款语料校准的 22 份长篇题材包、流程参考，以及 Codex / OpenCode 部署期生成适配同步到既有项目，可在写作项目根重跑一次 `/story-setup`（Codex 用 `$story-setup`；ZCode 先在插件面板更新 `oh-story`），再新开会话。书稿、设定、大纲和追踪不用迁移。
+
+围绕「36 份题材包真爆款语料校准、核心场面信息展开与跨单元期待交接、拆文到写作全链路召回与正文瘦身、以及仓库减重与多端部署期生成」发布 `v0.13.2`：全量 36 份长短篇题材包对照多平台头部热文重新校准节奏与文风边界；补齐核心场面逐拍推进与跨章/跨节期待交接指引；新增 `recall_long_benchmark.js` 打通长短篇拆文按创作阶段分层召回，并做正文提示词瘦身减法与写后跨章连续性/常识逻辑自检；封面默认 API 模型升级至 `gpt-image-2.6-sunburst`；同时大幅清理历史冗余文件、将 Codex/OpenCode 代理与命令改为部署时零依赖生成（单技能独立安装与整仓直装完全兼容），并修复软链路径调用与跨题材精修隔离等细节问题，存量书稿与旧版拆文库完全向后兼容。
+
+### Added
+
+- **补齐长短篇核心场面信息展开与跨单元期待交接全链路指引。** 在长短篇拆文、排纲、正文写作、审稿参考与 `chapter-extractor` 角色模板中引入「核心场面逐拍推进」与「章末/节末期待交接」标准，让重头戏有层层递进的信息增量、每一章/节自然把读者拉进下一段。（#584）
+- **新增长篇拆文按阶段召回脚本与拆文到写作端到端回归测试。** 新增 `skills/story-long-write/scripts/recall_long_benchmark.js`，按世界观、开篇、卷纲、细纲、正文与精修阶段按需召回拆文对标要点；新增拆文到写作全链路契约回归测试，确保长短篇拆文产出能稳定被写作端消费。（#585）
+- **新增 Codex 与 OpenCode 零依赖部署期生成器。** 新增 `skills/story-setup/scripts/generate-codex-agents.mjs`、`generate-opencode-assets.mjs` 与共享工具 `agent-gen-utils.mjs`，在运行 `/story-setup` 时直接从统一角色模板动态生成 Codex `.toml` 角色与 OpenCode 2.x 角色及 14 份斜杠命令。（#586）
+
+### Changed
+
+- **对照多平台真实爆款语料重新校准全部 36 份长短篇题材包。** 重新校准 14 份短篇与 22 份长篇题材包的段均字数、竖屏短段节奏、章末钩子与常识逻辑约束，清晰区分强冲突打脸与克制情感流（含校园青春暗恋克制回归），并全量同步 22 份长篇题材包至 `skills/story-setup/references/agent-references/genre-styles/`。（#585）
+- **升级拆文到写作全链路召回、正文瘦身减法与写后连续性自检。** 升级 `recall_short_benchmark.js`、`build_architect_brief.js`、`build_writer_prompt.js`、`storyctl.js` 与 `check-delivery-contract.js`，精简正文写作阶段的重复规则与冗余上下文，补齐写后跨章连续性检查、中段前置动作落地核对、禁无端先慌提醒与非阻塞段落节奏体检。（#585）
+- **升级封面默认 API 生图模型并同步双语文档与第 22 章实录示例。** `story-cover` 默认 API 生图模型由 `gpt-image-2` 升级为 `gpt-image-2.6-sunburst`；同步中英文 `README`、专题写作文档与长篇第 22 章实录成稿及工作台截图。（#582, #583）
+- **仓库大幅减重，收口五端共享 Hook 单真源与技能内部重复工具。** 清理无引用的历史截屏与根目录演示文本，移除 `story-setup` 内 4 份重复 `story_hook_core.js`（Claude、Codex、OpenCode、Antigravity、ZCode 五端统一复用同一真源）与 28 份静态 Codex/OpenCode 副本，同时合并长篇写作、扫榜与拆文技能内部重复脚本；单技能独立安装与 GitHub 整仓安装 100% 保持自包含兼容。（#586）
+
+### Fixed
+
+- **修复长短篇拆文管道计量、章节索引、进度管理与产物校验边界问题。** 修复 `measure-short-metrics.js`、`validate-short-output.js`、`build_chapter_index.js`、`manage_analysis_run.js`、`validate_long_output.js` 的多处边界缺陷并统一阶段文档字段口径。（#585）
+- **修复软链路径调用部署生成器静默退出与短篇跨题材精修文风泄漏。** 修复通过 `.agents/skills`、`npx skills add` 软链目录或 macOS `/tmp` 调用 Codex/OpenCode 部署期生成器时直接退出 0 却未生成文件的问题并补齐软链回归校验；修复 `recall_short_benchmark.js --stage revise` 在跨题材对标下仍输出文风参考数据的泄漏问题；补齐 `story-setup` 必备脚本自检清单并同步维护文档。（#587）
+
+## [0.13.1] - 2026-12-04
+
+> 本版 `agents_version: 47`、`setup_skill_version: 1.3.15`。更新技能包后即可直接使用；如需将精修后的 22 份长篇题材包与 4 份流程参考同步到既有项目的本地 `agent-references/`，可在写作项目根重跑一次 `/story-setup`（Codex 用 `$story-setup`；ZCode 先在插件面板更新 `oh-story`），再新开会话。书稿、设定、大纲和追踪不用迁移。
+
+围绕「本地工作台阅读导航体验升级、全 36 份题材包实证精修与白话化、拆文到写作全链路召回与契约校验增强」发布 `v0.13.1`：本地工作台新增刷新恢复阅读位置、按章跳转正文/细纲与可拖动双栏分隔线；全部 36 份长短篇题材包完成节奏与白话化精修且保持既有文档字数预算零增长；长短篇拆文新增确定性产物校验与多项边界修复，并打通拆文产物向长短篇大纲与正文的自动召回消费，存量书稿与旧版拆文结果完全向后兼容。
+
+### Added
+
+- **本地写作工作台新增阅读状态恢复、按章导航与可拖动双栏布局。** 刷新后自动定位当前文稿并恢复阅读位置（含移动端返回目录记忆）；支持按章号一键跳往下一份正文或细纲（单章细纲落在区间细纲内时自动指回对应区间，读至末章不缓存目录以便实时看到新章节）；支持拖动调整目录列宽度并持久化双栏比例，顶栏左列与目录列保持对齐。（#576）
+- **新增拆文产物确定性校验与短篇对标自动召回脚本。** 新增 `skills/story-long-analyze/scripts/validate_long_output.js` 与 `skills/story-short-analyze/scripts/validate-short-output.js`，自动检查拆文结构完整性、空切片占位、关系箭头与格式异常；新增 `skills/story-short-write/scripts/recall_short_benchmark.js`，打通短篇拆文结果在短篇写作中的自动召回，支持显式禁用对标、跨节关键道具去向追踪与复合中文数值/时间边界识别。（#580）
+
+### Changed
+
+- **全 36 份长短篇题材包完成实证精修与白话化改造。** 精修 14 份短篇与 22 份长篇题材包的开篇策略、节奏推进、人物互动与避坑说明，清理晦涩自造词并改为直读白话；校准竖屏短段排版、对白呼吸、短章名写法与自然人物反应；严格控制在既有 `doc-budget.json` 预算内（0 预算增长），YAML frontmatter 与 `## 5. 案例片段` 与基线一致，并全量同步 `skills/story-setup/references/agent-references/` 共享副本。（#580）
+- **升级长短篇拆文指标与拆文到写作全链路消费。** 长短篇拆文补齐剧情单元/不可拆剧情链、角色功能与关系推进、段长分布/对白占比/章名风格等可量化文风基线（新白话字段名与旧版契约双兼容，存量拆文无需重跑）；`build_architect_brief.js` 打通故事骨架、剧情链、避坑提示、章名风格与跨卷连续性摘要自动注入并支持双对标尾部预算保护与不完整拆文优雅降级；`build_writer_prompt.js` 优化实体/状态多路召回优先级、首秀与久别重逢角色提醒、列表/表格双格式文风基线读取及跨题材文风隔离。（#580）
+- **清理仓库历史死代码、死导出与过期元数据。** 移除未使用的 `lstatSafe`、`pathToFileURL`、`SUBSECTIONS`、`chapterUnit`、`QUOTE_OPENERS` 及历史空文件 `templates/.gitkeep`，同步共享资产副本；修正 `genre-readers.md` 文档头、`scripts/doc-budget.json` 过期 `why` 说明与测试脚本旧 `.py` 引用注释。（#580）
+
+### Fixed
+
+- **修复本地工作台切章、冲突重载与目录定位边角问题。** 修复根目录项目收起、文稿删除/改名或跨标签页切换时的目录定位收尾逻辑；保存冲突重载同一文稿时保留光标位置，切换文稿时编辑与预览双面板均回到顶部。（#576）
+- **修复拆文解析、编码兼容、关系图布局与正则性能边界。** 修复 GB18030 / CR-only 换行解码一致性、短篇非 1 起步节号与首尾楔子/番外切分、双编号付费比计算，以及高密度群像关系图双环自适应布局；将关系箭头拆分改为无正则字面量扫描并扁平化多处高复杂度正则，消除潜在 ReDoS 与静态分析告警。（#580）
+
+## [0.13.0] - 2026-11-28
+
+> 本版 `agents_version: 47`、`setup_skill_version: 1.3.15`。更新技能包后，在写作项目根重跑 `/story-setup`（Codex 用 `$story-setup`；ZCode 先在插件面板更新 `oh-story`），再新开会话，让新版 36 份题材包、按节分读与自动召回能力、7 个助手模板与五端 Hook 生效。既有书稿、设定、大纲和追踪不用迁移。
+
+围绕「36 份全题材五段式流派包与脚本级按节分读、拆文到写作自动召回以及跨宿主运行一致化」全面升级长短篇写作套件：长篇题材包扩充至 22 份、短篇题材包扩充至 14 份并补齐分阶段剧情类型库与原创示例切片；架构师与写手均支持按节加载流派包与对标情绪/节奏自动召回；同步细化正文可读性遥测与句式检测规则，并统一全 14 个技能、七端宿主模板及配套文档口径，存量项目完全向后兼容。
+
+### Added
+
+- **扩充长短篇题材包至 36 份并建立统一五段结构与分阶段剧情类型库。** 长篇题材包由 16 份扩充至 22 份（新增 `动漫男频衍生`、`幻想言情仙侠`、`官场商战职场`、`男频年代乡村`、`女频年代军婚`、`女频末世天灾囤货`），短篇题材包由 12 份扩充至 14 份（新增 `校园青春暗恋`、`仙侠奇幻末世`）；36 份题材包统一采用「故事线设计 / 常见剧情设计 / 人物设计 / 正文技巧 / 案例片段」五段结构，提供覆盖开局、中段高潮、节奏调剂与换图收尾的剧情类型库及原创语感切片。（#572, #574）
+- **新增脚本级题材包按节分读与拆文到写作自动召回能力。** 新增短篇题材包切片脚本 `skills/story-short-write/scripts/slice-genre-pack.js`（`--stage plan` 仅加载 1–3 节，`--stage write` 仅加载 4–5 节，自定义包自动回退全文）；长篇 `build_architect_brief.js` 与 `build_writer_prompt.js` 同步按阶段注入对应小节，并在主对标具备 `剧情/情绪模块.md`、`剧情/节奏.md` 与 `文风.md` 时自动匹配并注入情绪模块、节奏参考与同基调语感切片。（#572, #574）
+- **新增女频专项审稿细则与正文结构可读性遥测。** `story-review` 新增女频长篇专项参考 `rubrics/female.md`；`check-ai-patterns.js`（四端同步）新增无功能摆设检测 `idle-prop-decoration-tic` 并校准长短篇自然段落呼吸规则；`storyctl.js` 与 `check-delivery-contract.js` 新增段落/行长与短篇付费卡点分布遥测提示。（#570, #572, #574）
+
+### Changed
+
+- **收敛全仓热路径规范并按阶段分工校准 7 个助手模板与 14 个技能。** 将通用写作原则、视角转换、开篇节奏与女频去油底线集中维护在 `flow-opening-plan.md`、`flow-outline.md`、`flow-drafting.md` 与 `story-short-write/SKILL.md`，各题材包专注呈现题材专属写法与反差切口，并同步收紧 `scripts/doc-budget.json` 锁定上下文预算收益；升级 `narrative-writer`、`story-architect`、`character-designer`、`consistency-checker`、`story-explorer`、`chapter-extractor`、`story-researcher` 模板（`agents_version: 47`），`story-short-analyze` 精简无下游消费的冗余小节并对齐 6 项实测 `voice_metrics`。（#570, #572, #574）
+- **升级七端宿主适配与一致性守卫支持区间细纲。** `consistency-checker`、五端共享 Hook `story_hook_core.js` 及七端宿主项目指令统一支持区间细纲 `大纲/细纲_第A-B章*.md`；`story-review` 与 `story-deslop` 将 `check-degeneration.js` 复核门槛对齐至 `--fail-on=review_required`；精简跨平台 CI 矩阵并调整 `cli-compat.yml` 为定时与手动触发。（#570, #572, #574）
+
+### Fixed
+
+- **修复运行时路径探测、Hook 白名单、校验阈值与多端适配细节。** `story_hook_core.js`（五端同步）将 `设定/全书梗概.md` 纳入非角色卡白名单，避免提交时误报缺角色字段；`build_writer_prompt.js` 补齐对 `.claude`/`.agents`/`.codex`/`.zcode` 与仓库根 `skills/story-setup/references/agent-references/genre-styles/` 实际部署路径的探测；`check-delivery-contract.js` 将短篇旁白破折号软提醒阈值与 `check-ai-patterns.js` 保持一致并补充拟声词豁免；`scripts/sync-opencode.py` 补齐 `Agent(subagent_type: ...)` 到 OpenCode 子代理语法的转换。（#572, #574）
+- **修复追踪初始化、文本统计、本地工作台与跨文件口径偏差。** 修复未揭示时间线事件注入边界、`wordcount_core.js` 默认参数、`check-outline-copy.js --json` 输出、Dashboard 文件名检索语义及 `story-publish` 封面模式字段说明；同步更新 `README.md`、`README_EN.md`、`CONTRIBUTING.md`、`docs/` 与七端规则模板，保持文档与代码实现一致。（#570, #572, #574）
+
+## [0.12.1] - 2026-11-24
+
+> 本版 `agents_version: 46`、`setup_skill_version: 1.3.14`。更新技能包后即可直接使用；如需同步无 hook 宿主模板的 `--respect-skip` 参数与流派别名微调，可在写作项目根重跑一次 `/story-setup`（Codex 用 `$story-setup`）。书稿、设定、大纲和追踪不用迁移。
+
+围绕 `v0.12.0` 发布后的边界兼容与外部页面解析健壮性进行补丁完善：收紧区间细纲切分与主/副对标强度过滤，补全无状态文件旧追踪目录初始化归档与无章标题单章索引选项，并适配七猫、晋江排行页面解析口径与少量流派示例格式。
+
+### Changed
+
+- **收紧区间细纲校验与对标强度过滤，并补充可选控制参数。** `check-outline-contract.js` 在区间细纲文件（`细纲_第A-B章.md`）缺少目标章节小节时现直接返回失败，不再回落整文件校验；`build_writer_prompt.js` 解析 `## 对标登记` 时按「引用强度」严格区分主对标与辅/参考对标，避免副对标文风替代主对标注入；`check-ai-patterns.js` 新增 `--respect-skip` 选项供无 hook 宿主模板调用（默认扫描行为保持不变）；`build_chapter_index.js` 新增 `--allow-single-chapter` 选项支持无章标题文本按单章建表。（#568）
+
+### Fixed
+
+- **完善主对标书名匹配、区间细纲切分与短篇半成品校验兼容。** `build_writer_prompt.js` 支持含中文逗号等标点的主对标书名精确匹配，并与 `check-outline-copy.js`（长短篇副本）同步补齐区间细纲按章切分能力；`check-phase2-contract.js` 兼容逆向导入短篇半成品阶段的阶段二校验；`storyctl.js` 提交后同步返回最新 `state_revision`，并在 `--plain` 输出中区分大纲誊抄复核与行文提示。（#568）
+- **补全旧追踪目录初始化归档、拆文序章判定与标点规范化细节。** 无 `_tracking-state.json` 的旧追踪目录执行 `tracking_commit.js init` 时，统一将既有文件与子目录归档至 `追踪/_旧追踪存档/`；对齐逐章记录的字数与字节容量提示口径；`build_chapter_index.js` 优化 `--rebuild` 场景下的序章折叠判定并完善选题回填缺栏目的白话提示；`normalize-punctuation.js` 统一处理引号内外数字范围标点（如 `10--20`）。（#568）
+- **适配七猫与晋江排行页面解析，微调流派别名与示例格式。** `qimao-rank-scraper.js` 适配热度字段尾部的图标字体字符；`jjwxc-rank-scraper.js` 基于 `novelid` 链接过滤顶部筛选栏文本，`aggregate-rank.js`（长短篇副本）按文件头声明的抽样详情上限折算热度覆盖分母；将谍战相关别名归入 `通用长篇.md`、为 `悬疑灵异.md` 补充 `规则怪谈` 别名，并统一非盐言短篇流派示例切片的双引号格式及少量文档细节。（#568）
+
+## [0.12.0] - 2026-11-23
+
+> 本版 `agents_version: 46`、`setup_skill_version: 1.3.14`。更新技能包后，在写作项目根重跑 `/story-setup`（Codex 用 `$story-setup`；ZCode 先在插件面板更新 `oh-story`），再新开会话，让新版流程手册、流派包、助手模板与五端短篇模式写后钩子生效，并自动清理旧版 `agent-references/` 残留文件。书稿、设定、大纲和追踪不用迁移。
+
+围绕「精简流程核 + 按题材加载的流派包 + 区分长短篇的检测与审稿标准」系统收口长短篇写作流程、检测器、周边技能与七端适配：短篇写作收敛为自包含单主干流程与 12 份流派包，长篇写作按时刻整合为 4 份流程手册与 16 份流派包并增强写作任务包语感注入；去味检测、标点清洗与五端 Hook 全面支持长短篇分流与统一 `——` 标点契约；同步升级去味、审稿、拆文、逆向导入、短篇扫榜与七端角色模板，存量项目完全向后兼容。
+
+### Added
+
+- **新增短篇与长篇多题材流派包，补齐高频网文题材与兜底覆盖。** 短篇重构为 12 份流派包，新增 `年代重生打脸`、`男频都市反杀`、`脑洞设定流`（由原沙雕脑洞扩展）与 `通用短篇` 兜底，每份均附校准示范切片；长篇整合为 16 份流派包（覆盖男频、女频、双男主及 `通用长篇` 兜底），供写作与排纲按题材按需加载。（#566）
+- **检测器、标点整理与五端 Hook 支持长短篇分流，补充结构软提醒与可读性指标。** `check-ai-patterns.js` 与 `normalize-punctuation.js`（四端共享副本）新增 `--mode=auto|long|short`，按长短篇自动校准短段、情绪表达与旁白破折号阈值，长短篇统一保留标准 `——` 并拦截修复畸形破折号；五端共享 `story_hook_core.js`（含 Codex Stop Hook）按 `正文.md` 自动启用短篇软提醒模式，保留退化与明显 AI 腔硬拦截；`check-phase2-contract.js` 与 `check-delivery-contract.js` 新增导语、付费卡点区间、段长与对话占比等纯结构 `advisory` 软提醒；`storyctl.js` 补齐竖屏段长可读性指标；写作、审稿与去味全部 CLI 脚本统一支持 `--help`。（#566）
+
+### Changed
+
+- **收口短篇写作主流程与热路径，支持单对话连贯成稿。** 重写自包含的 `story-short-write/SKILL.md`（内置竖屏排版、多平台规格速查、导语冷开场、付费卡点、中后段推进、明账清算与 Phase 1–4 模板），大幅精简热路径加载体积，仅保留 `benchmark-recall.md`（支持原文语感切片注入）、`author-memory.md`、`agent-calls.md` 三个按需冷路径，单对话即可连贯完成构思到成稿；原 `民俗怪谈` 归并入 `悬疑`。（#566）
+- **收口长篇写作流程为 4 份按时刻加载的手册，升级写作任务包语感注入。** 将原分散的长篇规范按阶段整合为 `flow-opening-plan.md`、`flow-outline.md`、`flow-drafting.md`、`flow-revision.md`，搭配按需参考加载；升级 `build_writer_prompt.js` 与 `build_architect_brief.js`，支持流派包路径解析与 `agent-references/` 路径隔离、召回降档按流派包生效并按章轮换语感切片。（#566）
+- **校准去味、审稿、拆文、逆向导入与短篇扫榜，并全量重生成七端适配层。** `story-deslop` 合并三层去味说明为 `deslop-guide.md`，分层重写 `banned-words.md`（区分优先改写的明显 AI 腔与按语境判断的常用词句），升级 `short-deslop.md` 为显式规则覆盖表并同步至 `story-review` 与 `story-setup/agent-references/`；`story-review` 将短篇审查拆分为知乎盐言（`rubrics/zhihu.md`）与商业短篇（`rubrics/short-shuang.md`），长篇 `fanqie.md` 覆盖番茄与七猫等快节奏平台，校准 `quality-rubric.md` 经典开局判定并收拢修订追踪至 `review-tracking.md`；短/长篇拆文、逆向导入与短篇扫榜同步对齐新版模板、语感切片抽取与题材分类；更新 `narrative-writer`、`character-designer`、`story-architect` 模板及七端适配产物，升级 `agents_version` 至 46。（#566）
+
+### Removed
+
+- **退役旧版分散题材卡与已合并参考文件。** 移除原 33 份 `genre-prose-cards/` 及已被流程手册与流派包吸收的重复参考资料，重跑 `/story-setup` 时自动清理项目内 `agent-references/` 下的旧文件残留。（#566）
+
 ## [0.11.0] - 2026-11-22
 
 > 本版 `agents_version: 45`、`setup_skill_version: 1.3.13`。更新技能包后，在写作项目根重跑 `/story-setup`（Codex 用 `$story-setup`），再新开会话，让零依赖 Node.js 运行时、五端统一写后钩子与分层写作门禁生效。书稿、设定和追踪不用迁移。
@@ -1473,7 +1578,12 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 - 初始版本：长篇/短篇写作、拆文、扫榜、去 AI 味、浏览器操控
 - 用 52000+ 本真实数据增强知识库
 
-[Unreleased]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.2...HEAD
+[0.13.2]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.1...v0.13.2
+[0.13.1]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.0...v0.13.1
+[0.13.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.12.1...v0.13.0
+[0.12.1]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.12.0...v0.12.1
+[0.12.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.5...v0.11.0
 [0.10.5]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.3...v0.10.4

@@ -25,7 +25,7 @@
 - 下一章稳稳接住上一章留下的目标
 - 书名、简介吊起的胃口和正文给出来的味道一致
 
-参考资料里有“主角约 300 字内出场、1000 字内立住期待”等快节奏默认线，本书有明确要求时以本书为准。写天气、日常、回忆、多人出场或普通人无金手指开局都没问题，只要能把读者带进眼前的处境里就行。
+参考资料里给快节奏题材提供了尽快立处境、冲突与期待的默认做法，本书有明确要求时以本书为准。写天气、日常、回忆、多人出场或普通人无金手指开局都没问题，只要能把读者带进眼前的处境里就行。
 
 ## 网文开头怎么写：人设、切入点、金手指三个基点
 
@@ -142,8 +142,7 @@ Codex 里把 `/story-long-write` 写成 `$story-long-write`。
 ## 相关
 
 - 站点原文（含更多示例与相关指南）：https://zenstory.ai/zh/oh-story/novel-opening
-- [开篇三要素与几种开头写法](../skills/story-long-write/references/opening-design.md)
-- [读者期待与分阶段兑现](../skills/story-long-write/references/reader-contract-and-progression.md)
-- [作者要求、文风与不能改的事实](../skills/story-long-write/references/writing-craft.md)
-- [把定好的结果写成完整场景](../skills/story-long-write/references/writing-craft.md)
+- [黄金三章规划与钩子节奏](../skills/story-long-write/references/flow-outline.md)
+- [立项设定与读者期待](../skills/story-long-write/references/flow-opening-plan.md)
+- [作者要求、文风优先级与场景写法](../skills/story-long-write/references/flow-drafting.md)
 - 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode

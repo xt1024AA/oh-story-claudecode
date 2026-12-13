@@ -13,7 +13,7 @@
   导入短篇读的拆文报告小节存在；写作端和导入读的 `_meta.json` 键在 output-contract 的 schema 里。
 - 短篇扫榜：选题匹配推荐的目标平台要被写作端的设计模板和 check-phase2-contract.js 接受，
   扫榜支持的每个平台都在对照表里；写作端 Phase 1 读结论文件点名的小节和「复扫日期」在模板里，
-  扫榜情绪对照表与选题匹配的目标情绪只用写作端情绪表的六种，难度与写作端一致。
+  扫榜情绪对照表与选题匹配的目标情绪只用写作端情绪表的六种。
 - 长篇扫榜：拆文回填和写作开书点名的选题决策小节、字段在模板里；「待拆文验证」和「能爆的原因」同一行；
   文件落在拆文端会去找的 `扫榜/{YYYYMMDD}/`。
 - 派助手：路由派 story-explorer / story-researcher 的 prompt 字段和查询类型在助手模板里；
@@ -60,8 +60,8 @@ SHORT_STAGE46 = "skills/story-short-analyze/references/stage4-6-reversal-summary
 SHORT_CONTRACT = "skills/story-short-analyze/references/output-contract.md"
 IMPORT_DEEP = "skills/story-import/references/deep-analysis.md"
 SHORT_RECALL = "skills/story-short-write/references/benchmark-recall.md"
-SHORT_DESIGN = "skills/story-short-write/references/workflow-design.md"
-SHORT_DRAFT = "skills/story-short-write/references/workflow-draft.md"
+SHORT_DESIGN = "skills/story-short-write/SKILL.md"
+SHORT_DRAFT = "skills/story-short-write/SKILL.md"
 PHASE2_CHECK = "skills/story-short-write/scripts/check-phase2-contract.js"
 SHORT_SCAN_SKILL = "skills/story-short-scan/SKILL.md"
 TOPIC_MATCH = "skills/story-short-scan/references/topic-match.md"
@@ -548,13 +548,12 @@ def check_short_platforms(repo: Repo) -> list[str]:
 SHORT_WRITE_SKILL = "skills/story-short-write/SKILL.md"
 
 
-def short_write_emotions(repo: Repo) -> dict[str, str]:
-    """写作端 Phase 1 情绪表：情绪 → 难度。"""
+def short_write_emotions(repo: Repo) -> list[str]:
+    """写作端 Phase 1 情绪表：六种情绪名称。"""
     for header, rows in tables(repo.text(SHORT_WRITE_SKILL)):
-        if header and header[0] == "情绪类型" and "难度" in header:
-            col = header.index("难度")
-            return {row[0]: row[col] for row in rows if len(row) > col}
-    return {}
+        if header and header[0] == "情绪类型" and "常见流派" in header:
+            return [row[0] for row in rows if row]
+    return []
 
 
 def check_short_scan_handoff(repo: Repo) -> list[str]:
@@ -585,27 +584,24 @@ def check_short_scan_handoff(repo: Repo) -> list[str]:
     if "`征稿要求.md`" in skill and not re.search(r"^.*存进.*`征稿要求\.md`.*$", skill, re.M):
         failures.append(f"{SHORT_SCAN_SKILL}: 选题时读 `征稿要求.md`，SKILL 里没写把征稿要求存进这个文件")
 
-    # 目标情绪与难度以写作端 Phase 1 情绪表为准。
+    # 目标情绪以写作端 Phase 1 情绪表为准。
     emotions = short_write_emotions(repo)
     if not emotions:
-        return failures + [f"{SHORT_WRITE_SKILL}: 没解析出 Phase 1 情绪表（表头「情绪类型 … 难度」），确认写法后更新本测试"]
+        return failures + [f"{SHORT_WRITE_SKILL}: 没解析出 Phase 1 情绪表（表头「情绪类型 … 常见流派」），确认写法后更新本测试"]
     scan_table = None
     for header, rows in tables(repo.text(SHORT_SCAN_SKILL)):
-        if header and header[0] == "情绪" and "难度" in header:
-            scan_table = (rows, header.index("难度"))
+        if header and header[0] == "情绪":
+            scan_table = rows
             break
     if scan_table is None:
-        failures.append(f"{SHORT_SCAN_SKILL}: 缺少情绪对照表（表头「情绪 … 难度」）")
+        failures.append(f"{SHORT_SCAN_SKILL}: 缺少情绪对照表（表头「情绪 …」）")
     else:
-        rows, col = scan_table
         seen = set()
-        for row in rows:
+        for row in scan_table:
             name = row[0]
             seen.add(name)
             if name not in emotions:
                 failures.append(f"{SHORT_SCAN_SKILL}: 情绪对照表的「{name}」不在写作端情绪表里（{' / '.join(emotions)}）")
-            elif len(row) > col and row[col] != emotions[name]:
-                failures.append(f"{SHORT_SCAN_SKILL}: 「{name}」难度写成「{row[col]}」，写作端是「{emotions[name]}」")
         for name in emotions:
             if name not in seen:
                 failures.append(f"{SHORT_SCAN_SKILL}: 情绪对照表缺写作端的「{name}」")
@@ -625,15 +621,15 @@ def check_short_scan_handoff(repo: Repo) -> list[str]:
 LONG_SCAN_SKILL = "skills/story-long-scan/SKILL.md"
 TOPIC_DECISION = "skills/story-long-scan/references/topic-decision.md"
 LONG_ANALYZE_SKILL = f"{LONG_ANALYZE}/SKILL.md"
-LONG_WRITE_SETUP = "skills/story-long-write/references/workflow-setup.md"
+LONG_WRITE_SETUP = "skills/story-long-write/references/flow-opening-plan.md"
 
 # 读取方点名的选题决策小节或字段：(读取方, 原文里的写法, 模板里的名字)。
 # 写法找不到说明读取方改了读法，提醒更新本表；名字找不到说明模板改名，下游会静默断开。
 TOPIC_READS = (
     (LONG_WRITE_SETUP, "「推荐选题」", "推荐选题"),
     (LONG_WRITE_SETUP, "`扫榜日期`", "扫榜日期"),
-    (LONG_WRITE_SETUP, "能爆的原因 Y", "能爆的原因"),
-    (LONG_WRITE_SETUP, "差异化 Z", "差异化定位"),
+    (LONG_WRITE_SETUP, "能爆的原因", "能爆的原因"),
+    (LONG_WRITE_SETUP, "差异化", "差异化定位"),
     (STAGE5, "「推荐选题」", "推荐选题"),
     (STAGE5, "「能爆的原因」", "能爆的原因"),
     (STAGE5, "「题材组合」", "题材组合"),
@@ -754,8 +750,8 @@ def check_import_short(repo: Repo) -> list[str]:
         failures.append(f"{IMPORT_SHORT}: 设定模板没有「## 已写部分的写法」，确认写法后更新本测试")
     elif "只补缺项" in repo.text(IMPORT_SHORT) and not (f"有「{baseline.group(1)}」" in design_text and "[待补充]" in design_text):
         failures.append(f"{SHORT_DESIGN}: 导入说续写构思只补缺项，构思步骤没写有「{baseline.group(1)}」时只补 [待补充]")
-    draft_line = next((line for line in repo.text(SHORT_DRAFT).splitlines() if "**导入的书**" in line), "")
-    if "第 N+1 节" not in draft_line:
+    draft_lines = [line for line in repo.text(SHORT_DRAFT).splitlines() if "**导入的书**" in line]
+    if not any("第 N+1 节" in line for line in draft_lines):
         failures.append(f"{SHORT_DRAFT}: 导入的半成品要从下一节接着写，「导入的书」一段没写第 N+1 节")
     return failures
 
@@ -881,7 +877,7 @@ def check_import_long(repo: Repo) -> list[str]:
 # ---------- 写作端目标平台 → 审稿平台表；审稿 → consistency-checker ----------
 
 REVIEW_SKILL = "skills/story-review/SKILL.md"
-LONG_SETUP = "skills/story-long-write/references/workflow-setup.md"
+LONG_SETUP = "skills/story-long-write/references/flow-opening-plan.md"
 IMPORT_SKILL = "skills/story-import/SKILL.md"
 
 
@@ -963,12 +959,12 @@ def check_review_checker_fields(repo: Repo) -> list[str]:
 # ---------- 去味 → 写手 ----------
 
 DESLOP_DETECTOR = "skills/story-deslop/scripts/check-ai-patterns.js"
-DESLOP_EXPRESSION = "skills/story-deslop/references/expression.md"
-DESLOP_GATES = "skills/story-deslop/references/deslop-gates.md"
+DESLOP_EXPRESSION = "skills/story-deslop/references/deslop-guide.md"
+DESLOP_GATES = "skills/story-deslop/references/deslop-guide.md"
 WRITER_TEMPLATE = f"{AGENT_TEMPLATES}/narrative-writer.md"
 # 派 narrative-writer 去味的调用方；任务标签必须是写手「被调用协议」认得的那个。
 DESLOP_WRITER_CALLERS = (
-    "skills/story-deslop/references/agent-calls.md",
+    "skills/story-deslop/SKILL.md",
     "skills/story-long-write/references/agent-calls.md",
     "skills/story-short-write/references/agent-calls.md",
 )
@@ -1009,9 +1005,451 @@ def check_deslop_handoff(repo: Repo) -> list[str]:
         for label in re.findall(r"任务描述：([^\n`{]*去AI味[^\n`{]*)", text):
             if label.strip() not in known_labels:
                 failures.append(f"{rel}：任务标签「{label.strip()}」写手不认得（认得：{sorted(known_labels)}）")
-        for cited in re.findall(r"deslop-gates(?:\.md)?「([^」]+)」", text):
+        for cited in re.findall(r"deslop-(?:gates|guide)(?:\.md)?「([^」]+)」", text):
             if cited not in gate_headings:
-                failures.append(f"{rel}：点名的 deslop-gates.md「{cited}」不存在")
+                failures.append(f"{rel}：点名的 deslop-guide.md「{cited}」不存在")
+    return failures
+
+
+# ---------- 长篇/短篇 L1–L6 拆文校验 → 写作消费跨 Skill 契约 ----------
+
+LONG_VALIDATOR = "skills/story-long-analyze/scripts/validate_long_output.js"
+LONG_ARCHITECT = "skills/story-long-write/scripts/build_architect_brief.js"
+LONG_OUTLINE_FLOW = "skills/story-long-write/references/flow-outline.md"
+LONG_STAGE4 = "skills/story-long-analyze/references/stage4-characters-settings.md"
+SHORT_VALIDATOR = "skills/story-short-analyze/scripts/validate-short-output.js"
+SHORT_BENCH_RECALL = "skills/story-short-write/scripts/recall_short_benchmark.js"
+SHORT_GENRE_STYLE_DIR = "skills/story-short-write/references/genre-styles"
+SCENE_PROGRESSION_COLS = ("场面（章位/节位）", "苗头/异常", "误判或初步反应", "加压/阻滞", "掀牌与二次反应")
+UNIT_HANDOFF_TYPES = ("带旧钩进新线", "爽点余波引新麻烦")
+
+
+def _extract_js_string_array(source: str, const_name: str) -> list[str]:
+    match = re.search(rf"const\s+{re.escape(const_name)}\s*=\s*(?:new\s+Set\()?\s*\[([\s\S]*?)\]", source)
+    if not match:
+        return []
+    return re.findall(r"""['"]([^'"]+)['"]""", match.group(1))
+
+
+def check_long_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
+    """长篇 L1–L6 拆文模板、校验脚本（validate_long_output.js）与写作消费脚本对齐。"""
+    failures: list[str] = []
+    validator = repo.text(LONG_VALIDATOR)
+    architect = repo.text(LONG_ARCHITECT)
+    writer = repo.text(LONG_WRITER_PROMPT)
+    stage3 = repo.text(STAGE3)
+    stage4 = repo.text(LONG_STAGE4)
+    style_doc = repo.text(STYLE_GENERATOR)
+
+    if not validator:
+        return [f"{LONG_VALIDATOR}: 找不到长篇拆文校验脚本"]
+
+    # 1) validate_long_output.js 强制的拆文报告小节必须都在 author-facing.md 模板里
+    report, _ = long_report_template(repo)
+    report_headings = set(headings(report))
+    req_sections = _extract_js_string_array(validator, "REPORT_REQUIRED_SECTIONS")
+    if not req_sections:
+        failures.append(f"{LONG_VALIDATOR}: 读不出 REPORT_REQUIRED_SECTIONS")
+    for sec in req_sections:
+        if sec not in report_headings:
+            failures.append(f"{LONG_VALIDATOR}: REPORT_REQUIRED_SECTIONS 要求「{sec}」，但 {AUTHOR_FACING} 拆文报告模板没有这一节")
+
+    # 2) L1/L2：Stage 3 故事框架、剧情链清单、剧情单元清单、单元键值表与校验/召回脚本对齐
+    for token, where_desc in (
+        ("## 故事框架", "故事框架"),
+        ("核心卖点与换新点", "核心卖点与换新点"),
+        ("## 剧情链清单", "剧情链清单"),
+        ("不可拆散", "不可拆散"),
+        ("## 剧情单元清单", "剧情单元清单"),
+        ("| 项目 | 内容 |", "单元键值表"),
+    ):
+        if token not in stage3:
+            failures.append(f"{STAGE3}: 缺少 L1/L2 关键契约项「{where_desc}」（{token}）")
+    for token in ("剧情链清单", "剧情单元清单", "故事框架"):
+        if token not in validator:
+            failures.append(f"{LONG_VALIDATOR}: 未校验 L1/L2 契约项「{token}」")
+        if token not in architect:
+            failures.append(f"{LONG_ARCHITECT}: 未消费 L1/L2 契约项「{token}」")
+
+    # 3) L4：Stage 4 角色关系表表里反差/阵营/知情列与校验/召回脚本对齐
+    for col in ("主体 → 客体", "表面关系", "真实关系", "关系阵营", "知情状态"):
+        if col not in stage4:
+            failures.append(f"{LONG_STAGE4}: 角色关系表模板缺少 L4 列「{col}」")
+    for key in ("阵营", "知情"):
+        if key not in validator:
+            failures.append(f"{LONG_VALIDATOR}: 未校验 L4 角色关系列「{key}」")
+        if key not in architect:
+            failures.append(f"{LONG_ARCHITECT}: 未消费 L4 角色关系列「{key}」")
+
+    # 4) L6：Stage 6 文风模板、validate_long_output.js 与 build_writer_prompt.js 对齐
+    for token in ("文风可用：是", "## 竖屏网感量化指标", "## 常用场景写法", "## 分层模仿建议", "## 不建议模仿"):
+        if token not in style_doc:
+            failures.append(f"{STYLE_GENERATOR}: 文风模板缺少 L6 契约项「{token}」")
+    for token in ("文风可用", "竖屏网感量化指标", "常用场景写法", "高网感技法公式卡"):
+        if token not in validator:
+            failures.append(f"{LONG_VALIDATOR}: 未校验 L6 文风契约项「{token}」")
+    for token in ("常用场景写法", "高网感技法公式卡", "分层模仿建议", "不建议模仿"):
+        if token not in writer:
+            failures.append(f"{LONG_WRITER_PROMPT}: 未消费 L6 文风契约项「{token}」")
+
+    # 4b) #227 核心场面信息展开（5 列白话表）与长篇校验/召回脚本对齐
+    rhythm_tpl = fenced_block_after(stage3, RHYTHM_TEMPLATE_HEADING)
+    sp_sec = section_body(rhythm_tpl, "核心场面信息展开")
+    if not sp_sec:
+        failures.append(f"{STAGE3}: 节奏.md 模板缺少「## 核心场面信息展开」小节")
+    else:
+        sp_headers = table_header_cells(sp_sec)
+        for col in SCENE_PROGRESSION_COLS:
+            if col not in sp_headers:
+                failures.append(f"{STAGE3}: 「核心场面信息展开」5 列表缺少列「{col}」")
+    for rel, src in (
+        (LONG_VALIDATOR, validator),
+        (LONG_WRITER_PROMPT, writer),
+        (LONG_ARCHITECT, architect),
+    ):
+        if "核心场面信息展开" not in src:
+            failures.append(f"{rel}: 未对齐「核心场面信息展开」关键字")
+
+    # 4c) #228 剧情链清单两种跨单元期待交接标准在拆文与排纲文档对齐
+    opening_plan = repo.text(LONG_SETUP)
+    volume_tpl = tagged_block(opening_plan, "卷纲")
+    outline_flow = repo.text(LONG_OUTLINE_FLOW)
+    if "期待交接方式" not in stage3:
+        failures.append(f"{STAGE3}: 剧情链清单缺少「期待交接方式」列")
+    if "期待交接" not in architect:
+        failures.append(f"{LONG_ARCHITECT}: 未透传剧情链清单的「期待交接」信息")
+    for handoff in UNIT_HANDOFF_TYPES:
+        if handoff not in stage3:
+            failures.append(f"{STAGE3}: 剧情链清单缺少跨单元期待交接口径「{handoff}」")
+        if handoff not in volume_tpl:
+            failures.append(f"{LONG_SETUP}: 卷纲模板单元卡缺少跨单元期待交接口径「{handoff}」")
+    for cue in ("未落地旧钩", "爽点余波"):
+        if cue not in outline_flow:
+            failures.append(f"{LONG_OUTLINE_FLOW}: 跨单元/换卷自检缺少「{cue}」")
+
+    # 5) 端到端冒烟：一份通过 validate_long_output.js 的合成 L1–L6 拆文样本，写作侧必须能完整召回
+    if not repo.overrides:
+        node = shutil.which("node")
+        if node is None:
+            failures.append(f"{LONG_VALIDATOR}: 需要 node 运行 L1–L6 端到端契约冒烟")
+        else:
+            with tempfile.TemporaryDirectory(prefix="handoff-long-l1l6-") as tmp:
+                book = Path(tmp) / "契约书"
+                bench = book / "对标" / "契约标杆"
+                (bench / "剧情").mkdir(parents=True)
+                (bench / "角色").mkdir(parents=True)
+                (bench / "章节").mkdir(parents=True)
+                (bench / "拆文报告.md").write_text(
+                    "# 拆文报告：契约标杆\n\n"
+                    "## 基本信息\n书名：契约标杆\n题材：都市高武异能\n总章数：10\n总字数：3 万\n目标平台：番茄\n\n"
+                    "## 核心发现\n- 公开数值测试连环压迫后亮底牌。\n\n"
+                    "## 读者在追什么\n- 看主角每次绝境反咬翻盘。\n\n"
+                    "## 伏笔与冲突\n- 主线暗账未清。\n\n"
+                    "## 可借鉴套路\n- 公开验资反杀。\n\n"
+                    "## 写法技巧\n- 短对白封死退路。\n\n"
+                    "## 不建议模仿\n- 勿在中段塞入冗长设定说明书。\n\n"
+                    "## 文风一句话\n冷脆短句、对白直推。\n",
+                    encoding="utf-8",
+                )
+                (bench / "剧情" / "故事线.md").write_text(
+                    "# 故事线\n\n## 故事框架\n| 项目 | 内容 |\n|---|---|\n"
+                    "| 框架类型 | 升级流 |\n"
+                    "| 核心卖点与换新点 | 废柴觉星翻盘｜沿用经典（八成）：测验打脸｜换新点（两成）：负分债务换战力 |\n",
+                    encoding="utf-8",
+                )
+                (bench / "剧情" / "README.md").write_text(
+                    "# 剧情目录索引\n\n## 剧情链清单\n"
+                    "| 链ID | 链名 | 包含单元（按序） | 是否可拆 | 跨单元怎么升级 |\n|---|---|---|---|---|\n"
+                    "| CH-01 | 觉醒试炼链 | 觉醒反杀 → 复赛清算 | 不可拆散 | 从班内羞辱升级到全院赌约 |\n\n"
+                    "## 剧情单元清单\n"
+                    "| 剧情单元 | 类型 | 桥段标签 | 章节范围与体量 | 所属剧情链 | 情绪起伏 | 结局变化 | 使用前提 |\n|---|---|---|---|---|---|---|---|\n"
+                    "| `觉醒反杀.md` | 主线 | 测验打脸 | 第1-3章（约1万字） | CH-01 | 憋屈→反杀 | 夺回特训名额 | 公开测验场 |\n",
+                    encoding="utf-8",
+                )
+                (bench / "剧情" / "觉醒反杀.md").write_text(
+                    "# 觉醒反杀\n\n| 项目 | 内容 |\n|---|---|\n"
+                    "| 标题 / 类型 | 觉醒反杀｜主线 |\n"
+                    "| 概要 | 公开测验遭篡改数据后当场亮出原档反杀夺回名额。 |\n"
+                    "| 因果链 | 遭压分 → 调原档 → 当众验明 → 夺回名额 |\n"
+                    "| 所属剧情链 | CH-01，不可拆散 |\n"
+                    "| 情绪起伏 | 憋屈→压迫→爆爽（第1-3章） |\n"
+                    "| 结局变化 | 主角进入特训营，反派记大过 |\n"
+                    "| 使用前提 | 需公开场域与可核验凭证 |\n",
+                    encoding="utf-8",
+                )
+                (bench / "剧情" / "情绪模块.md").write_text(
+                    "# 情绪模块\n\n### EM-001 测验反杀\n| 字段 | 内容 |\n|---|---|\n"
+                    "| 读者想看什么 | 遭诬陷压分后凭铁证当场翻盘 |\n"
+                    "| 情绪链 | 紧绷→压迫→反杀 |\n"
+                    "| 戏剧单元 | 质疑→亮证→全场失声 |\n"
+                    "| 可替换项 | 测验仪器与考核规则 |\n"
+                    "| 不可照搬 | 原书人名与学院名称 |\n",
+                    encoding="utf-8",
+                )
+                (bench / "剧情" / "节奏.md").write_text(
+                    "# 节奏索引\n\n## 全书情绪节奏总览\n- 情绪起伏：第1-3章憋屈转反杀。\n\n"
+                    "## 爽点循环索引\n"
+                    "| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层/新钩子 | 强度递进 |\n|---|---|---|---|---|---|---|\n"
+                    "| RH-001 | 第1-3章 | 遭压分嘲讽 | 亮原档反杀 | 全场惊呆重评 | 新敌手约战 | 首次公开翻盘 |\n\n"
+                    "## 情绪触动点索引\n"
+                    "| 触动点ID | 章节 | 触发事件 | 目标读者情绪 | 爆发点 | 余波/冷却 | 复现提示 |\n|---|---|---|---|---|---|---|\n"
+                    "| TR-001 | 第1章 | 篡改测试结果 | 紧绷反杀 | 亮出红章原档 | 教官变色 | 铁证直给不解释 |\n",
+                    encoding="utf-8",
+                )
+                (bench / "角色" / "角色关系.md").write_text(
+                    "# 角色关系\n\n"
+                    "| 关系ID | 主体 → 客体 | 关系动作/类型 | 表面关系 | 真实关系 | 触发事件 | 双方得失 | 变化后状态 | 证据等级 | 证据 | 关系阵营 | 知情状态 |\n"
+                    "|---|---|---|---|---|---|---|---|---|---|---|---|\n"
+                    "| R-01 | 周巡 → 赵衡 | 压制/师生 | 严厉督导 | 暗中抢名额的死敌 | 第1章压分 | 周巡失名额 | 公开决裂 | A | 第1章 | 死敌 | 单方知情信息差 |\n",
+                    encoding="utf-8",
+                )
+                slice_body = "测试仪红灯连闪三下，台下哄笑还没落地，周巡已经把盖着红章的原始核验单拍上了讲台，全场瞬间安静下来，连前排的教官都停住了手里的笔。" * 2
+                (bench / "文风.md").write_text(
+                    "# 契约标杆 文风\n\n## 生成记录\n- 文风可用：是\n\n"
+                    "## 竖屏网感量化指标\n- 段长中位数 24 字。\n\n"
+                    "## 常用场景写法\n| 场景 | 怎么写 | 原文短例/出处 | 适用题材与注意 |\n|---|---|---|---|\n"
+                    "| 亮牌反杀 | 质疑逼近→静默落证→旁人失声 | 第1章拍红章原档 | 公开对质场景 |\n\n"
+                    "## 分层模仿建议\n- 基础层（必学）：短段直切冲突。\n\n"
+                    "## 原文锚点片段\n\n"
+                    f"### 片段 A — 基调：紧绷｜场景：公开测验\n```text\n{slice_body}\n```\n\n"
+                    f"### 片段 B — 基调：反杀｜场景：亮牌对质\n```text\n{slice_body}\n```\n\n"
+                    f"### 片段 C — 基调：悬念｜场景：章末卡点\n```text\n{slice_body}\n```\n\n"
+                    "## 不建议模仿\n- 勿在中段塞入冗长设定说明书。\n",
+                    encoding="utf-8",
+                )
+                val = subprocess.run(
+                    [node, str(ROOT / LONG_VALIDATOR), "--json", str(bench)],
+                    capture_output=True, encoding="utf-8",
+                )
+                if val.returncode != 0:
+                    failures.append(f"{LONG_VALIDATOR}: 合成 L1–L6 契约样本校验未通过：{(val.stdout + val.stderr).strip()[:240]}")
+                else:
+                    (book / "设定").mkdir(parents=True)
+                    (book / "大纲").mkdir()
+                    (book / "追踪").mkdir()
+                    (book / "设定" / "题材定位.md").write_text(
+                        "# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n- 主对标书：契约标杆\n",
+                        encoding="utf-8",
+                    )
+                    (book / "大纲" / "卷纲_第1卷.md").write_text(
+                        "# 第一卷 卷纲\n\n### 第一段剧情：觉醒反杀 <!-- L1-01 -->\n"
+                        "- 章节范围：第1-3章\n- 这段让读者图什么：紧绷→反杀\n- 这段怎么排：第1章压分亮证\n",
+                        encoding="utf-8",
+                    )
+                    (book / "大纲" / "细纲_第001章.md").write_text(
+                        "### 第 1 章：亮出原档\n- 属于哪段剧情：L1-01\n- 字数目标：2200 字\n"
+                        "- 目标情绪：紧绷→反杀\n- 主角目标/关键选择：当场亮出原档反杀\n",
+                        encoding="utf-8",
+                    )
+                    (book / "追踪" / "上下文.md").write_text(
+                        "\n".join(f"## {h}\n无" for h in (
+                            "当前位置", "长期约束", "核心角色状态", "活跃伏笔", "近三章速记", "下一章承诺", "连贯性风险",
+                        )),
+                        encoding="utf-8",
+                    )
+                    for task, extra, expects in (
+                        ("world", [], ("负分债务换战力", "严厉督导", "勿在中段塞入冗长设定说明书")),
+                        ("volume", ["--volume", "1"], ("CH-01", "不可拆散", "EM-001")),
+                        ("outline", ["--chapters", "1-1"], ("觉醒反杀", "EM-001", "RH-001")),
+                    ):
+                        arch = subprocess.run(
+                            [node, str(ROOT / LONG_ARCHITECT), "--project", str(book), "--task", task, *extra],
+                            capture_output=True, encoding="utf-8",
+                        )
+                        if arch.returncode != 0:
+                            failures.append(f"{LONG_ARCHITECT}: --task {task} 消费契约样本失败：{arch.stderr.strip()[:200]}")
+                        else:
+                            btxt = Path(json.loads(arch.stdout)["brief"]).read_text(encoding="utf-8")
+                            for exp in expects:
+                                if exp not in btxt:
+                                    failures.append(f"{LONG_ARCHITECT}: --task {task} 未能从合法 L1–L6 样本召回「{exp}」")
+                    wp = subprocess.run(
+                        [node, str(ROOT / LONG_WRITER_PROMPT), "--project", str(book), "--chapter", "1"],
+                        capture_output=True, encoding="utf-8",
+                    )
+                    if wp.returncode != 0:
+                        failures.append(f"{LONG_WRITER_PROMPT}: 消费契约样本失败：{wp.stderr.strip()[:200]}")
+                    else:
+                        for exp in ("EM-001", "RH-001", "TR-001", "亮牌反杀", "测试仪红灯连闪三下", "勿在中段塞入冗长设定说明书"):
+                            if exp not in wp.stdout:
+                                failures.append(f"{LONG_WRITER_PROMPT}: 未能从合法 L1–L6 样本召回「{exp}」")
+    return failures
+
+
+def check_short_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
+    """短篇拆文校验脚本（validate-short-output.js）与短篇召回脚本（recall_short_benchmark.js）跨 Skill 对齐。"""
+    failures: list[str] = []
+    validator = repo.text(SHORT_VALIDATOR)
+    recall_js = repo.text(SHORT_BENCH_RECALL)
+    contract = repo.text(SHORT_CONTRACT)
+    stage46 = repo.text(SHORT_STAGE46)
+    stage23 = repo.text(SHORT_STAGE23)
+
+    if not validator or not recall_js:
+        return [f"{SHORT_VALIDATOR} / {SHORT_BENCH_RECALL}: 找不到短篇校验或召回脚本"]
+
+    # 1) VALID_GENRES 与 GENRE_DETECTED_MAP、题材路由表、genre-styles/*.md 四方对齐
+    valid_genres = _extract_js_string_array(validator, "VALID_GENRES")
+    if not valid_genres:
+        failures.append(f"{SHORT_VALIDATOR}: 读不出 VALID_GENRES")
+    map_match = re.search(r"const\s+GENRE_DETECTED_MAP\s*=\s*\[([\s\S]*?)\];", recall_js)
+    mapped_keys: dict[str, str] = {}
+    if not map_match:
+        failures.append(f"{SHORT_BENCH_RECALL}: 读不出 GENRE_DETECTED_MAP")
+    else:
+        for row_m in re.finditer(r"\[\s*\[([^\]]+)\]\s*,\s*'([^']+)'\s*\]", map_match.group(1)):
+            target_pack = row_m.group(2)
+            for key in re.findall(r"'([^']+)'", row_m.group(1)):
+                mapped_keys[key] = target_pack
+
+    for genre in valid_genres:
+        if genre not in mapped_keys:
+            failures.append(f"{SHORT_BENCH_RECALL}: GENRE_DETECTED_MAP 未显式映射 {SHORT_VALIDATOR} 合法题材「{genre}」")
+        else:
+            pack_name = mapped_keys[genre]
+            if not repo.text(f"{SHORT_GENRE_STYLE_DIR}/{pack_name}.md"):
+                failures.append(f"{SHORT_BENCH_RECALL}: 题材「{genre}」映射到 {SHORT_GENRE_STYLE_DIR}/{pack_name}.md，文件不存在")
+
+    # analysis-short-genres.md 题材路由产出题材必须在 VALID_GENRES 内
+    routing = section_body(repo.text(SHORT_GENRES), "题材路由")
+    routed_genres: list[str] = []
+    for header, rows in tables(routing):
+        if header and header[0] == "类型":
+            routed_genres += [row[0] for row in rows if row and row[0]]
+    valid_genre_set = set(valid_genres)
+    for g in routed_genres:
+        if g not in valid_genre_set:
+            failures.append(f"{SHORT_VALIDATOR}: VALID_GENRES 漏掉了 {SHORT_GENRES} 题材路由里的「{g}」")
+
+    # 2) VALID_REVERSAL_TYPES & VALID_ENDING_TYPES 均须在 output-contract.md 存在
+    for const_name in ("VALID_REVERSAL_TYPES", "VALID_ENDING_TYPES"):
+        vals = _extract_js_string_array(validator, const_name)
+        if not vals:
+            failures.append(f"{SHORT_VALIDATOR}: 读不出 {const_name}")
+        for val in vals:
+            if val not in contract:
+                failures.append(f"{SHORT_VALIDATOR}: {const_name} 含「{val}」，但 {SHORT_CONTRACT} 未定义该取值")
+
+    # 3) 写作手法.md 与 拆文报告.md 强制小节对齐模板与召回脚本
+    for heading in ("量化网感体检表", "原文语感切片", "核心手法拆解"):
+        if heading not in validator:
+            failures.append(f"{SHORT_VALIDATOR}: 未校验写作手法必有小节「{heading}」")
+        if heading not in stage46:
+            failures.append(f"{SHORT_STAGE46}: 模板缺少写作手法必有小节「{heading}」")
+    for token in ("核心手法拆解", "切片"):
+        if token not in recall_js:
+            failures.append(f"{SHORT_BENCH_RECALL}: 未消费写作手法关键项「{token}」")
+    for heading in ("故事核", "结构划分", "可复用结构"):
+        if heading not in validator:
+            failures.append(f"{SHORT_VALIDATOR}: 未校验拆文报告必有小节「{heading}」")
+        if heading not in (stage23 + "\n" + stage46):
+            failures.append(f"短篇拆文模板缺少拆文报告必有小节「{heading}」")
+        if heading not in recall_js:
+            failures.append(f"{SHORT_BENCH_RECALL}: 未消费拆文报告必有小节「{heading}」")
+
+    # 3b) #227 短篇核心场面信息展开（5 列白话表）与校验/召回/输出口径对齐
+    short_sp_sec = section_body(stage46, "核心场面信息展开")
+    if not short_sp_sec:
+        failures.append(f"{SHORT_STAGE46}: 写作手法.md 模板缺少「#### 核心场面信息展开」小节")
+    else:
+        short_sp_headers = table_header_cells(short_sp_sec)
+        for col in SCENE_PROGRESSION_COLS:
+            if col not in short_sp_headers:
+                failures.append(f"{SHORT_STAGE46}: 「核心场面信息展开」5 列表缺少列「{col}」")
+    for rel, src in ((SHORT_VALIDATOR, validator), (SHORT_BENCH_RECALL, recall_js)):
+        if "核心场面信息展开" not in src:
+            failures.append(f"{rel}: 未对齐「核心场面信息展开」关键字")
+    stage4_line = re.search(r"^- \*\*Stage 4\*\*：.*$", contract, re.M)
+    if not stage4_line or "[WARN]" not in stage4_line.group(0) or "核心场面信息展开" not in stage4_line.group(0).split("[WARN]", 1)[1]:
+        failures.append(f"{SHORT_CONTRACT}: Stage 4 应在 `[WARN]`（而非 `[BLOCK]`）中声明「核心场面信息展开」")
+
+    # 4) 端到端冒烟：一份通过 validate-short-output.js 的合成 v2.1 短篇样本，recall_short_benchmark.js 必须精准召回
+    if not repo.overrides:
+        node = shutil.which("node")
+        if node is None:
+            failures.append(f"{SHORT_VALIDATOR}: 需要 node 运行短篇契约冒烟")
+        else:
+            with tempfile.TemporaryDirectory(prefix="handoff-short-l1l6-") as tmp:
+                proj = Path(tmp) / "短篇契约项目"
+                bench = proj / "对标" / "短篇契约标杆"
+                (bench / "原文").mkdir(parents=True)
+                (bench / "原文" / "原文.txt").write_text("测试原文备份。", encoding="utf-8")
+                (bench / "_meta.json").write_text(json.dumps({
+                    "version": "2.1",
+                    "word_count": 9800,
+                    "genre_detected": "世情打脸",
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "stages_completed": [2, 3, 4, 5, 6],
+                    "last_stage_in_progress": None,
+                    "structure_counts": {
+                        "beats": 5, "hooks": 6, "setup_clues": 2,
+                        "character_archetypes": 2, "reusable_structures": 2, "reversal_type": "信息反转",
+                    },
+                    "voice_metrics": {
+                        "median_para_chars": 22, "single_sentence_para_rate": 0.84,
+                        "dialogue_ratio": 0.36, "first_dialogue_char": 85,
+                        "hook_rate": 0.85, "ending_type": "明账清算",
+                    },
+                }, ensure_ascii=False), encoding="utf-8")
+                (bench / "拆文报告.md").write_text(
+                    "# 拆文报告\n\n### 故事核\n**一句话**：婆婆吞掉拆迁款却逼儿媳签放弃书，儿媳亮出购房流水当众清账。\n\n"
+                    "### 结构划分\n| 段落 | 字数 | 占比 | 功能 |\n|---|---|---|---|\n| 付费卡点 | 3800 | 39% | 亮银行流水 |\n\n"
+                    "### 五维评估\n- 冲突扎实。\n\n"
+                    "### 可复用结构\n1. **明账清盘**：公开对账拆穿偏心谎言。\n",
+                    encoding="utf-8",
+                )
+                (bench / "情节节点.md").write_text(
+                    "### 开篇\n"
+                    "N1 **婆婆当众宣布拆迁款全归小叔子**：位置导语，约150字 | 功能冲突 | 情绪憋屈\n"
+                    "N2 **儿媳掏出房产证原件**：位置第3节，约3800字 | 功能反转 | 情绪蓄势\n"
+                    "N3 **当庭亮出十二年转账总账**：位置第7节，约8200字 | 功能清算 | 情绪爆爽\n",
+                    encoding="utf-8",
+                )
+                s_quote = "客厅里亲戚全举着杯子夸婆婆公道，我没急着掀桌，只把文件夹里的银行流水翻到最后一页，顺手推到小叔子手边让他自己念总账，满屋子原本热闹的议论声立刻停了下来。"
+                (bench / "写作手法.md").write_text(
+                    "# 写作手法\n\n### 量化网感体检表\n- 段长中位 22 字。\n\n"
+                    "### 原文语感切片\n\n"
+                    f"**切片 1｜开门见山导语**\n> {s_quote}\n- 节奏注：三句立赌注。\n\n"
+                    f"**切片 2｜对话交锋或反派压迫**\n> {s_quote}\n- 节奏注：短问短答封死。\n\n"
+                    f"**切片 3｜高潮打脸或明账清算**\n> {s_quote}\n- 节奏注：明账一笔笔报清。\n\n"
+                    "### 核心手法拆解\n**手法总计**：5 项 | 核心手法 Top3：明账反击 / 短对白封死 / 动作收尾\n",
+                    encoding="utf-8",
+                )
+                val = subprocess.run(
+                    [node, str(ROOT / SHORT_VALIDATOR), "--json", str(bench)],
+                    capture_output=True, encoding="utf-8",
+                )
+                if val.returncode != 0:
+                    failures.append(f"{SHORT_VALIDATOR}: 合成短篇契约样本校验未通过：{(val.stdout + val.stderr).strip()[:240]}")
+                else:
+                    (proj / "设定.md").write_text(
+                        "## 短篇核心框架\n### 基本信息\n- 标题（暂定）：契约测试\n"
+                        "### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n"
+                        "| 短篇契约标杆 | 主要参考 | 同题材 | 节奏与语感 |\n"
+                        "## 构思要点\n- 题材：世情打脸\n",
+                        encoding="utf-8",
+                    )
+                    rp = subprocess.run(
+                        [node, str(ROOT / SHORT_BENCH_RECALL), "--stage", "plan", "--project", str(proj), "--json"],
+                        capture_output=True, encoding="utf-8",
+                    )
+                    ro = subprocess.run(
+                        [node, str(ROOT / SHORT_BENCH_RECALL), "--stage", "opening", "--project", str(proj), "--json"],
+                        capture_output=True, encoding="utf-8",
+                    )
+                    if rp.returncode != 0 or ro.returncode != 0:
+                        failures.append(f"{SHORT_BENCH_RECALL}: 消费合法短篇样本失败：{(rp.stderr + ro.stderr).strip()[:200]}")
+                    else:
+                        dp = json.loads(rp.stdout)
+                        do = json.loads(ro.stdout)
+                        if not dp.get("found") or not dp.get("meta", {}).get("same_genre"):
+                            failures.append(f"{SHORT_BENCH_RECALL}: plan 未能识别合法同题材短篇样本")
+                        if "购房流水" not in dp.get("sections", {}).get("story_core", ""):
+                            failures.append(f"{SHORT_BENCH_RECALL}: plan 未能抽取拆文报告「故事核」")
+                        if "N1 婆婆当众宣布拆迁款全归小叔子" not in dp.get("sections", {}).get("plot_nodes_skeleton", ""):
+                            failures.append(f"{SHORT_BENCH_RECALL}: plan 未能抽取情节节点骨架")
+                        if not do.get("use_benchmark_slice") or "银行流水翻到最后一页" not in (do.get("slice") or {}).get("text", ""):
+                            failures.append(f"{SHORT_BENCH_RECALL}: opening 未能抽取合法切片 1 原文")
     return failures
 
 
@@ -1019,6 +1457,7 @@ CHECKS = (
     check_long_report, check_em_cards, check_rhythm, check_short_analyze, check_short_platforms,
     check_short_scan_handoff, check_long_scan_handoff, check_import_short, check_agent_dispatch,
     check_import_long, check_review_platforms, check_review_checker_fields, check_deslop_handoff,
+    check_long_l1_l6_pipeline_contracts, check_short_l1_l6_pipeline_contracts,
 )
 
 
@@ -1060,8 +1499,8 @@ NEGATIVE_CASES = (
     ("征稿要求只在平台参考里落盘", SHORT_SCAN_SKILL,
      "5. 作者发来征稿要求：原文存进输出目录的 `征稿要求.md`，题材、字数、截止日期当硬条件。\n", "", "征稿要求.md"),
     ("选题匹配目标情绪写成题材名", TOPIC_MATCH, "{意难平 / 反转震撼", "{虐恋 / 反转震撼", "虐恋"),
-    ("扫榜情绪表难度和写作端相反", SHORT_SCAN_SKILL, "| 反转震撼 | 悬疑、身份错位、反转 | 高 |",
-     "| 反转震撼 | 悬疑、身份错位、反转 | 低 |", "反转震撼"),
+    ("扫榜情绪表写进写作端不存在的情绪", SHORT_SCAN_SKILL, "| 反转震撼 |",
+     "| 震撼反转 |", "震撼反转"),
     ("选题决策模板丢了题材组合", TOPIC_DECISION, "- 题材组合：", "- 题材：", "题材组合"),
     ("待拆文验证挪出能爆的原因那一行", TOPIC_DECISION,
      "（假设，`待拆文验证`）\n", "\n- 拆文状态：`待拆文验证`\n", "待拆文验证"),
@@ -1077,14 +1516,29 @@ NEGATIVE_CASES = (
     ("检查员模板丢了短篇分支", CHECKER, "或 prompt 写「无追踪」", "", "无追踪"),
     ("导入卷纲剧情段丢了单元编号注释", IMPORT_LONG, "{一句话} <!-- L1-01 -->", "{一句话}", "outline_view"),
     ("导入卷纲剧情段丢了这段让读者图什么", IMPORT_LONG, "- 这段让读者图什么：", "- 情绪引擎：", "这段让读者图什么"),
-    ("审稿平台映射漏了晋江", REVIEW_SKILL, "晋江、其他", "其他", "晋江"),
+    ("审稿平台映射漏了晋江", REVIEW_SKILL, "| 长篇 | 晋江 | `story-review/references/rubrics/female.md` |\n", "", "晋江"),
     ("审稿平台映射漏了黑岩", REVIEW_SKILL, "七猫、黑岩、小程序", "七猫、小程序", "黑岩"),
     ("审稿端不给 consistency-checker 传修订号", REVIEW_PROMPTS, "  state_revision：", "  修订号：", "state_revision"),
     ("去味索引漏了一类 blocking", DESLOP_EXPRESSION, "**`em-dash`**", "**`em_dash`**", "em-dash"),
     ("短篇派写手用了写手不认的去味标签", "skills/story-short-write/references/agent-calls.md",
      "任务描述：审查+去AI味", "任务描述：去AI味+格式检查", "写手不认得"),
-    ("调用方点名的 deslop-gates 小节改了名", DESLOP_GATES,
+    ("调用方点名的 deslop-guide 小节改了名", DESLOP_GATES,
      "## 按检测类别或问题限定范围", "## 定点 Gate 映射", "按检测类别或问题限定范围"),
+    ("长篇校验脚本要求报告不存在的小节", LONG_VALIDATOR,
+     '"文风一句话",', '"不存在的小节",', "不存在的小节"),
+    ("长篇文风模板改了常用场景写法标题", STYLE_GENERATOR,
+     "## 常用场景写法", "## 技法公式汇总", "常用场景写法"),
+    ("短篇校验脚本加入未映射题材", SHORT_VALIDATOR,
+     "'通用短篇',", "'科幻机甲', '通用短篇',", "科幻机甲"),
+    ("短篇召回脚本漏映射世情打脸", SHORT_BENCH_RECALL,
+     "[['世情打脸', '世情'], '世情打脸'],", "", "世情打脸"),
+    ("长篇节奏模板改了核心场面信息展开标题", STAGE3,
+     "## 核心场面信息展开", "## 关键场面拆解", "核心场面信息展开"),
+    ("短篇写作手法模板改了核心场面信息展开列头", SHORT_STAGE46,
+     "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |",
+     "| 场面 | 苗头 | 误判 | 加压 | 掀牌 |", "场面（章位/节位）"),
+    ("长篇卷纲文档丢了带旧钩进新线口径", LONG_SETUP,
+     "带旧钩进新线", "旧钩续线", "带旧钩进新线"),
 )
 
 

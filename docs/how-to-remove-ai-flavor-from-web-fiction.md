@@ -12,7 +12,7 @@
 | 叙事用笔 | 无关过程逐步拍出，关键交锋却一句带过；细节只重复命名情绪 | 场景要完成什么，读者需要经历哪个过程，哪些重复可以压缩 |
 | 故事因果 | 人物突然改口，条件尚未成立就得到结果，角色知道了不该知道的信息 | 原文或已定设计能否支持选择、变化与结果；缺了什么依据 |
 
-三层不一定同时出毛病：词句干净的稿子也可能详略失衡、因果断线，所以脚本零命中不能代替通读全文。方法分别见 [表达](../skills/story-deslop/references/expression.md)、[用笔](../skills/story-deslop/references/narrative-focus.md)与[故事](../skills/story-deslop/references/story-logic.md)。
+三层不一定同时出毛病：词句干净的稿子也可能详略失衡、因果断线，所以脚本零命中不能代替通读全文。三层方法（表达、用笔、故事）见[网文去 AI 味三层指南](../skills/story-deslop/references/deslop-guide.md)。
 
 ## 先治理电报体，再看套词
 
@@ -27,7 +27,7 @@
 3. **按授权改稿。** 普通去味直接修表达、补回原本就有的承接、调整已定内容的详略；需要新增事件、动机、成立条件，或改动结果与揭露顺序时，先给最小方案等作者拍板。已获授权的重写直接完成。
 4. **回读与复扫。** 对照原文和授权回读完整场景，核对事实、选择、因果、情绪与空间方向，再跑一遍文件扫描。如果读起来还像对白提纲或逐条报账，说明表达还没改顺。
 
-作者只要检测时，只交诊断，不改动正文。指定某段或某类问题时只改该范围，范围外的问题顺带提醒即可。也可按检测类别或问题名（套词句式、情绪、节奏、对话、收尾、解释与安排感）指定检查项，对应关系见[范围接口](../skills/story-deslop/references/deslop-gates.md)，范围大小不代表轻重程度。
+作者只要检测时，只交诊断，不改动正文。指定某段或某类问题时只改该范围，范围外的问题顺带提醒即可。也可按检测类别或问题名（套词句式、情绪、节奏、对话、收尾、解释与安排感）指定检查项，对应关系见[按检测类别或问题限定范围](../skills/story-deslop/references/deslop-guide.md#按检测类别或问题限定范围)，范围大小不代表轻重程度。
 
 ## 删除与保留怎样判断
 
@@ -40,8 +40,10 @@
 本地预检从 `story-deslop` 技能目录执行，文件参数使用绝对路径：
 
 ```bash
-node scripts/check-ai-patterns.js --check --fail-on=review_required <正文文件绝对路径>
+node scripts/check-ai-patterns.js --check --mode=auto --fail-on=review_required <正文文件绝对路径>
 ```
+
+脚本支持 `--mode=auto|long|short` 按长短篇自动分流校准短段、情绪表达与旁白破折号阈值（短篇高密情绪、台词和反差快推另由[短篇去味覆盖表](../skills/story-deslop/references/short-deslop.md)保护，短篇旁白破折号默认只作提醒不硬拦），也支持 `--respect-skip` 配合章首 `<!-- 去味:跳过 -->` 标记；近年校准还补入了长篇闲笔道具摆设过密（`idle-prop-decoration-tic`）、女频套词、短篇塑料反应与自然段落呼吸提醒。
 
 检测器判断不了整篇故事立不立得住。句式规则分 `review_required` 与 `advisory` 两档（严格拦截须传 `--fail-on=review_required`，`--fail-on=blocking` 对纯句式命中返回 exit 0）；表达提示要放回上下文复核。写作流程里的 `review_required` 命中优先保住原意改顺后再复扫；作者明确想留、确实起作用的原句，长篇可通过 `storyctl.js` 的 `--ack <rule-id>:<reason>` 或 `--ack-all <reason>` 附简短理由放行，也可记入书级白名单长期保留。
 

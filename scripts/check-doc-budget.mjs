@@ -142,17 +142,7 @@ const generatedWeight = (gen) => {
       chars = out.chars;
       // 包里写的是参考文件绝对路径，长度随机器上的仓库位置变；按去掉仓库根后的文本计量，各机器结果一致。
       if (Number.isInteger(chars) && out.brief && fs.existsSync(out.brief)) {
-        // 拼包脚本可以把仓库根写成三种形态：原生（\ 分隔）、Windows 原生反斜杠串、
-        // MSYS/POSIX 正斜杠串。只按 repoRoot + path.sep 剔除时，后两种写法在
-        // Windows 上剔不掉，会让同一次调用多算 50~90 字并误报超预算。
-        const rootNative = repoRoot;
-        const rootBack = repoRoot.split(path.sep).join("\\");
-        const rootPosix = repoRoot.split(path.sep).join("/");
-        let briefText = fs.readFileSync(out.brief, "utf8");
-        for (const root of [rootNative, rootBack, rootPosix]) {
-          if (root) briefText = briefText.split(root).join("");
-        }
-        chars = strip(briefText);
+        chars = strip(fs.readFileSync(out.brief, "utf8").split(repoRoot + path.sep).join(""));
       }
     } catch {
       chars = null;

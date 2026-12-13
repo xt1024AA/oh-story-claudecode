@@ -19,20 +19,20 @@ const CSV_COLUMNS = [
 ];
 const MAX_HEADING_CHARS = 50;
 const MAX_VOLUME_HEADING_CHARS = 30;
-const HEADING_PREFIX = "^\\s*(?:#{1,6}\\s+)?";
+const HEADING_PREFIX = "^\\s*(?:#{1,6}\\s+)?(?:正文(?:卷)?\\s+)?";
 const HEADING_SEP = "[\\s:：、.．\\-—【《「（(]";
 const NUMBER = "〇零一二三四五六七八九十百千万两0-9";
 const VOLUME_RE = new RegExp(
-  `${HEADING_PREFIX}(?:第(?<number>[${NUMBER}]+)(?:卷|部(?!分))(?=$|${HEADING_SEP})|卷(?<cn_number>[${NUMBER}]+)(?=$|${HEADING_SEP}))(?<title>.*)$`
+  `${HEADING_PREFIX}(?:第\\s*(?<number>[${NUMBER}]+)\\s*(?:卷|部(?!分))(?=$|${HEADING_SEP})|卷\\s*(?<cn_number>[${NUMBER}]+)(?=$|${HEADING_SEP}))(?<title>.*)$`
 );
 const COMBINED_RE = new RegExp(
-  `${HEADING_PREFIX}第(?<volume>[${NUMBER}]+)(?:卷|部(?!分))` +
+  `${HEADING_PREFIX}第\\s*(?<volume>[${NUMBER}]+)\\s*(?:卷|部(?!分))` +
   `(?:\\s+|《(?<vol_title>[^》\\n]{1,16})》\\s*)` +
-  `第(?<chapter>[${NUMBER}]+)` +
+  `第\\s*(?<chapter>[${NUMBER}]+)\\s*` +
   `(?:章(?!至[${NUMBER}]+章)(?<title>.*)|[回节](?<title_rs>$|(?=${HEADING_SEP}).*))$`
 );
 const CHAPTER_RE = new RegExp(
-  `${HEADING_PREFIX}第(?<number>[${NUMBER}]+)` +
+  `${HEADING_PREFIX}第\\s*(?<number>[${NUMBER}]+)\\s*` +
   `(?:章(?<title>.*)|[回节](?<title_rs>$|(?=${HEADING_SEP}).*))$`
 );
 const ENGLISH_RE = new RegExp(`${HEADING_PREFIX}Chapter\\s+(?<number>[0-9]+)\\b(?<title>.*)$`, "i");
@@ -63,6 +63,23 @@ function isFile(filePath) {
   }
 }
 
+function isDir(dirPath) {
+  try {
+    return fs.statSync(dirPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isNonEmptyFile(filePath) {
+  try {
+    const st = fs.statSync(filePath);
+    return st.isFile() && st.size > 0;
+  } catch {
+    return false;
+  }
+}
+
 function existsPath(filePath) {
   try {
     fs.statSync(filePath);
@@ -70,6 +87,31 @@ function existsPath(filePath) {
   } catch {
     return false;
   }
+}
+
+function readNonEmptyUtf8(filePath) {
+  if (!isNonEmptyFile(filePath)) return null;
+  try {
+    return decodeUtf8Strict(fs.readFileSync(filePath)).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  } catch {
+    return null;
+  }
+}
+
+function countOccurrences(haystack, needle) {
+  let count = 0;
+  let pos = 0;
+  while (true) {
+    const idx = haystack.indexOf(needle, pos);
+    if (idx === -1) break;
+    count += 1;
+    pos = idx + needle.length;
+  }
+  return count;
+}
+
+function visibleChars(str) {
+  return Array.from(String(str || "").replace(/\s+/g, "")).length;
 }
 
 function atomicWrite(filePath, data) {
@@ -114,7 +156,15 @@ function decodeSource(raw) {
 }
 
 function physicalLines(text) {
-  // Split on LF only so CSV line numbers agree with grep -n and editors.
+  // Split on LF when present so CSV line numbers agree with grep -n and editors;
+  // fall back to CR split only for legacy CR-only files containing zero LF.
+  if (!text.includes("\n") && text.includes("\r")) {
+    const crLines = text.split("\r");
+    if (crLines.length && crLines[crLines.length - 1] === "") {
+      crLines.pop();
+    }
+    return crLines;
+  }
   const lines = text.split("\n");
   if (lines.length && lines[lines.length - 1] === "") {
     lines.pop();
@@ -229,6 +279,12 @@ function headingCandidates(lines) {
     const english = ENGLISH_RE.exec(line);
     const match = chapter || english;
     if (match) {
+      if (chapter && chapter.groups.title !== undefined) {
+        const rawAfter = chapter.groups.title;
+        if (rawAfter && !/^[\s:：、.．\-—【《「（(]/.test(rawAfter) && /[。”」』]$/.test(stripped)) {
+          continue;
+        }
+      }
       const rawChapter = match.groups.number;
       const value = parseNumber(rawChapter);
       const rawTitle = chapter
@@ -249,6 +305,10 @@ function headingCandidates(lines) {
     }
     const special = SPECIAL_RE.exec(line);
     if (special) {
+      const hasBody = Boolean((special.groups.title || "").trim());
+      if (hasBody && (stripped.endsWith("。") || stripped.endsWith("……"))) {
+        continue;
+      }
       const label = special.groups.label;
       explicit.push({
         line: lineNumber,
@@ -276,7 +336,75 @@ function headingCandidates(lines) {
       });
     }
   }
-  return explicit.length ? explicit : numericCandidates;
+  if (!explicit.length) {
+    if (numericCandidates.length) return numericCandidates;
+    return trailingNumberArcCandidates(lines);
+  }
+  if (!numericCandidates.length) return explicit;
+  // Preserve mixed-format numeric headings (e.g. Chapter 3 -> 4. 标题) only when they
+  // continue the explicit numbering sequence without colliding with existing chapter numbers.
+  const explicitNumbers = new Set(
+    explicit.map((item) => item.number_value).filter((n) => n !== null && n !== undefined)
+  );
+  const merged = [...explicit];
+  for (const cand of numericCandidates) {
+    if (cand.number_value === null || cand.number_value === undefined) continue;
+    if (explicitNumbers.has(cand.number_value)) continue;
+    let prev = null;
+    for (const item of merged) {
+      if (item.line < cand.line && item.number_value !== null && item.number_value !== undefined) {
+        if (!prev || item.line > prev.line) prev = item;
+      }
+    }
+    if (prev && cand.number_value === prev.number_value + 1) {
+      merged.push(cand);
+      explicitNumbers.add(cand.number_value);
+    }
+  }
+  merged.sort((a, b) => a.line - b.line);
+  return merged;
+}
+
+function trailingNumberArcCandidates(lines) {
+  // Last-resort fallback for unnumbered arc-style novels (e.g. quick-transmigration
+  // titles like `快穿世界一1`, `快穿世界一2`, or `世界一（1）`) when zero standard headings exist.
+  const raw = [];
+  const ARC_RE = /^\s*(?:#{1,6}\s+)?(?<prefix>[^\s。！？!?"“”'‘’《》【】\[\]（）()]{2,24}?)\s*(?:[（(]\s*(?<pnum>[0-9]{1,4})\s*[）)]|(?<number>[0-9]{1,4}))\s*$/;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const stripped = line.trim();
+    if (!stripped || codepointLength(stripped) > 30) continue;
+    if (/[，、；：。！？!?“”"']/.test(stripped)) continue;
+    const m = ARC_RE.exec(stripped);
+    if (!m) continue;
+    const prefix = m.groups.prefix;
+    const num = parseInt(m.groups.number || m.groups.pnum, 10);
+    if (!/[\u4e00-\u9fff]/.test(prefix) || num < 1 || num > 9999) continue;
+    raw.push({
+      line: i + 1,
+      heading_kind: "arc_trailing_number",
+      source_chapter: String(num),
+      number_value: num,
+      volume_number: null,
+      volume: "",
+      title: stripped,
+      prefix,
+    });
+  }
+  if (raw.length < 3) return [];
+  // Keep only candidates separated by prose (median line gap >= 15) and where prefixes share repeats
+  const gaps = [];
+  for (let i = 1; i < raw.length; i += 1) gaps.push(raw[i].line - raw[i - 1].line);
+  if (!gaps.length || median(gaps) < 15) return [];
+  // Require at least 3 candidates whose trailing 3-char stem repeats across chapters (handles minor prefix drift)
+  const stemCounts = new Map();
+  for (const item of raw) {
+    const stem = [...item.prefix].slice(-3).join("");
+    stemCounts.set(stem, (stemCounts.get(stem) || 0) + 1);
+  }
+  const maxStem = Math.max(...stemCounts.values());
+  if (maxStem < 3) return [];
+  return raw.map(({ prefix, ...rest }) => rest);
 }
 
 function identityKey(candidate) {
@@ -325,8 +453,14 @@ function dropLeadingToc(candidates) {
 }
 
 function dropAdjacentDuplicateHeadings(candidates, lines) {
+  const keyCounts = new Map();
+  for (const cand of candidates) {
+    const k = identityKey(cand);
+    keyCounts.set(k, (keyCounts.get(k) || 0) + 1);
+  }
   const deduplicated = [];
-  for (const candidate of candidates) {
+  for (let idx = 0; idx < candidates.length; idx += 1) {
+    const candidate = candidates[idx];
     if (deduplicated.length) {
       const previous = deduplicated[deduplicated.length - 1];
       const gap = candidate.line - previous.line;
@@ -353,7 +487,8 @@ function dropAdjacentDuplicateHeadings(candidates, lines) {
           !prevBare &&
           candBare &&
           candidate.volume_number === previous.volume_number &&
-          candidate.number_value !== previous.number_value + 1
+          (candidate.number_value !== previous.number_value + 1 ||
+            (keyCounts.get(identityKey(candidate)) || 0) > 1)
         ) {
           continue;
         }
@@ -429,11 +564,32 @@ function foldLeadingSpecials(candidates) {
   return [[body, ...candidates.slice(first + 1)], folded];
 }
 
-function buildBoundaries(text, locatorPath, sourceHash, foldPrologue = false) {
+const NO_HEADING_AUTHOR_MESSAGE =
+  "原文认不出章节标题（如「第1章」「楔子」），能看一下开头格式吗？未分章文本建议改用短篇拆文；若确认按整篇长篇拆，请明确说明后继续。";
+
+function buildBoundaries(text, locatorPath, sourceHash, foldPrologue = false, allowSingleChapter = false) {
   const lines = physicalLines(text);
   let candidates = dropAdjacentDuplicateHeadings(dropLeadingToc(headingCandidates(lines)), lines);
   if (!candidates.length) {
-    throw new Error("chapter_heading_not_found");
+    if (allowSingleChapter && text.trim()) {
+      const charCount = codepointLength(text.replace(/\s+/g, ""));
+      const endLine = lines.length;
+      return [[{
+        chapter: 1,
+        source_chapter: "1",
+        volume: "",
+        title: "全文",
+        start_line: 1,
+        end_line: endLine,
+        char_count: charCount,
+        source_locator: `${locatorPath}:L1-L${endLine}`,
+        status: charCount ? "ok" : "empty",
+        chapter_sha256: sha256(Buffer.from(normalizedChapterText(lines, 1, endLine), "utf8")),
+        source_sha256: sourceHash,
+        parser_version: PARSER_VERSION,
+      }], [], []];
+    }
+    throw new RebuildMismatch("chapter_heading_not_found", NO_HEADING_AUTHOR_MESSAGE);
   }
   let folded = [];
   if (foldPrologue) {
@@ -664,13 +820,17 @@ class RebuildMismatch extends Error {
   }
 }
 
-function indexWasFolded(oldRows, newRows) {
+function indexWasFolded(oldRows, newRows, foldedRows = null) {
   const oldFirst = oldRows.length ? String(oldRows[0].source_chapter ?? "") : "";
   const newFirst = newRows.length ? String(newRows[0].source_chapter ?? "") : "";
-  return (
+  const headingShifted =
     isAsciiDigits(oldFirst) && parseInt(oldFirst, 10) >= 1 &&
-    !(isAsciiDigits(newFirst) && parseInt(newFirst, 10) >= 1)
-  );
+    !(isAsciiDigits(newFirst) && parseInt(newFirst, 10) >= 1);
+  if (!headingShifted) return false;
+  if (Array.isArray(foldedRows)) {
+    return foldedRows.length > 0 && oldRows[0].chapter_sha256 === foldedRows[0].chapter_sha256;
+  }
+  return true;
 }
 
 function compareRebuild(oldRows, newRows) {
@@ -705,14 +865,15 @@ function compareRebuild(oldRows, newRows) {
 
 function printHelp() {
   process.stdout.write(
-    "usage: build_chapter_index.js --source SOURCE --output OUTPUT [--locator-path LOCATOR_PATH] [--rebuild] [--fold-prologue]\n\n" +
+    "usage: build_chapter_index.js --source SOURCE --output OUTPUT [--locator-path LOCATOR_PATH] [--rebuild] [--fold-prologue] [--allow-single-chapter]\n\n" +
     "Build the mechanical, content-addressed chapter index.\n\n" +
     "options:\n" +
     "  --source SOURCE            Source novel text path\n" +
-    "  --output OUTPUT            Output chapter_index.csv path\n" +
-    "  --locator-path PATH        Relative locator path under 原文/\n" +
+    "  --output OUTPUT            Output chapter_index.csv path (default expected by manage_analysis_run.js: <root>/chapter_index.csv)\n" +
+    "  --locator-path PATH        Locator path under 原文/ (e.g. 原文.txt or 原文/原文.txt)\n" +
     "  --rebuild                  Explicitly rebuild an existing index\n" +
     "  --fold-prologue            merge 楔子/序章/第0章 before the first numbered chapter into it\n" +
+    "  --allow-single-chapter     treat unchaptered source text as a single chapter when user insists\n" +
     "  -h, --help                 show this help message and exit\n"
   );
 }
@@ -724,6 +885,7 @@ function parseArgs(argv) {
     locatorPath: null,
     rebuild: false,
     foldPrologue: false,
+    allowSingleChapter: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const tok = argv[i];
@@ -756,6 +918,8 @@ function parseArgs(argv) {
       args.rebuild = true;
     } else if (flag === "--fold-prologue") {
       args.foldPrologue = true;
+    } else if (flag === "--allow-single-chapter") {
+      args.allowSingleChapter = true;
     } else {
       throw new Error(`unknown_argument:${tok}`);
     }
@@ -793,8 +957,18 @@ function main(argv = process.argv.slice(2)) {
     }
     const raw = fs.readFileSync(args.source);
     const sourceHash = sha256(raw);
-    const locatorPath = (args.locatorPath || `原文/${path.basename(args.source)}`).replace(/\\/g, "/");
-    if (!locatorPath.startsWith("原文/") || locatorPath.split("/").includes("..")) {
+    let locatorPath = (args.locatorPath || `原文/${path.basename(args.source)}`).replace(/\\/g, "/").trim();
+    if (locatorPath.startsWith("./")) {
+      locatorPath = locatorPath.slice(2);
+    }
+    const isAbsoluteOrDrive = locatorPath.startsWith("/") || /^[A-Za-z]:\//.test(locatorPath);
+    if (!locatorPath || isAbsoluteOrDrive || locatorPath.split("/").includes("..")) {
+      throw new Error("locator_path_must_stay_under_original");
+    }
+    if (!locatorPath.startsWith("原文/")) {
+      locatorPath = `原文/${locatorPath}`;
+    }
+    if (locatorPath === "原文/" || locatorPath.split("/").includes("..")) {
       throw new Error("locator_path_must_stay_under_original");
     }
     if (existsPath(args.output) && !isFile(args.output)) {
@@ -819,14 +993,23 @@ function main(argv = process.argv.slice(2)) {
       return 0;
     }
     const text = decodeSource(raw);
-    let [rows, folded, anomalies] = buildBoundaries(text, locatorPath, sourceHash, args.foldPrologue);
+    let [rows, folded, anomalies] = buildBoundaries(text, locatorPath, sourceHash, args.foldPrologue, args.allowSingleChapter);
     let pending = rows.map((_, idx) => idx + 1);
     let oldCount = 0;
     if (isFile(args.output)) {
       const [, oldRows] = readExisting(args.output);
       oldCount = oldRows.length;
       if (!args.foldPrologue && indexWasFolded(oldRows, rows)) {
-        [rows, folded, anomalies] = buildBoundaries(text, locatorPath, sourceHash, true);
+        const [foldedRows, foldedPrologue, foldedAnomalies] = buildBoundaries(
+          text,
+          locatorPath,
+          sourceHash,
+          true,
+          args.allowSingleChapter
+        );
+        if (indexWasFolded(oldRows, rows, foldedRows)) {
+          [rows, folded, anomalies] = [foldedRows, foldedPrologue, foldedAnomalies];
+        }
       }
       pending = compareRebuild(oldRows, rows);
     } else {
@@ -871,7 +1054,12 @@ module.exports = {
   CSV_COLUMNS,
   sha256,
   isFile,
+  isDir,
+  isNonEmptyFile,
   existsPath,
+  readNonEmptyUtf8,
+  countOccurrences,
+  visibleChars,
   atomicWrite,
   decodeUtf8Strict,
   decodeSource,

@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url"
 const require = createRequire(import.meta.url)
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const HOOKS_SRC = path.join(REPO_ROOT, "skills/story-setup/references/codex/hooks")
+const CORE_SRC = path.join(REPO_ROOT, "skills/story-setup/references/templates/hooks/story_hook_core.js")
 
 function mkTmp(prefix) {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
@@ -38,9 +39,10 @@ function writeCleanState(book, lastCommitted = 0) {
 function deployCodexHooks(root) {
   const dst = path.join(root, ".codex/hooks")
   fs.mkdirSync(dst, { recursive: true })
-  for (const name of ["story_codex_hook.js", "story_hook_core.js", "run-story-hook.sh", "run-story-hook.cmd"]) {
+  for (const name of ["story_codex_hook.js", "run-story-hook.sh", "run-story-hook.cmd"]) {
     fs.copyFileSync(path.join(HOOKS_SRC, name), path.join(dst, name))
   }
+  fs.copyFileSync(CORE_SRC, path.join(dst, "story_hook_core.js"))
   fs.copyFileSync(path.join(HOOKS_SRC, "hooks.json"), path.join(root, ".codex/hooks.json"))
   fs.chmodSync(path.join(dst, "run-story-hook.sh"), 0o755)
   fs.chmodSync(path.join(dst, "story_codex_hook.js"), 0o755)
@@ -239,6 +241,33 @@ test("Codex pre-tool-prose-guard, commit advisory, session-start, compact, and s
     execFileSync("git", ["-C", root, "commit", "-qm", "wip"])
     const stopClean = JSON.parse(invoke("stop", { hook_event_name: "Stop" }))
     assert.deepEqual(stopClean, { continue: true })
+
+    // Short-story 正文.md Stop parity: mid-draft (<6000c, 5 not-is + trailer) silent;
+    // 6 not-is emits soft advisory wording (not hard blocking header); hard degeneration keeps hard header.
+    const shortFive = [
+      "他不是心软，而是怕曝光。",
+      "那不是巧合，而是设局。",
+      "她不是不懂，而是装傻。",
+      "这不是意外，而是预谋。",
+      "是真账本，不是假流水。",
+    ].join("\n")
+    write(path.join(root, "short/正文.md"), `# 试写\n\n${pad}\n${shortFive}\n没人知道真相，一切才刚刚开始。\n复仇大戏拉开序幕。\n她关上了门。\n`)
+    const shortStopSilent = JSON.parse(invoke("stop", { hook_event_name: "Stop" }))
+    assert.deepEqual(shortStopSilent, { continue: true })
+
+    write(path.join(root, "short/正文.md"), `# 试写\n\n${pad}\n${shortFive}\n我不是求和，而是来清算。\n她关上了门。\n`)
+    const shortStopSoft = JSON.parse(invoke("stop", { hook_event_name: "Stop" }))
+    assert.equal(shortStopSoft.continue, true)
+    assert.match(shortStopSoft.systemMessage, /短篇软提醒，非阻断/)
+    assert.ok(!shortStopSoft.systemMessage.includes("硬信号命中即回正文改掉"))
+
+    write(path.join(root, "short/正文.md"), `# 试写\n\n${pad}\n她冲过去一把扯住`)
+    const shortStopHard = JSON.parse(invoke("stop", { hook_event_name: "Stop" }))
+    assert.equal(shortStopHard.continue, true)
+    assert.match(shortStopHard.systemMessage, /硬信号命中即回正文改掉/)
+    assert.match(shortStopHard.systemMessage, /截断/)
+    execFileSync("git", ["-C", root, "add", "-A"])
+    execFileSync("git", ["-C", root, "commit", "-qm", "wip-short"])
 
     // SessionStart continuity (staleness + duplicate titles)
     writeCleanState(path.join(root, "contbook"))

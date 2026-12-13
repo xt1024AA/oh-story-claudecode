@@ -6,67 +6,44 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import (
+    LONG_WRITE_SCRIPTS,
+    NODE,
+    REPO_ROOT as ROOT,
+    make_tracking_init,
+    make_tracking_position,
+    make_tracking_tx,
+    node_eval,
+    read_json,
+    read_text,
+    run_node,
+    write_chapter_contract as _write_chapter_contract,
+    write_files,
+    write_json,
+    write_text,
+)
 
-ROOT = Path(__file__).resolve().parents[1]
-TOOL = ROOT / "skills/story-long-write/scripts/tracking_commit.js"
-STORYCTL = ROOT / "skills/story-long-write/scripts/storyctl.js"
-WORDCOUNT = ROOT / "skills/story-long-write/scripts/wordcount_core.js"
-NODE = shutil.which("node") or "node"
+TOOL = LONG_WRITE_SCRIPTS / "tracking_commit.js"
+STORYCTL = LONG_WRITE_SCRIPTS / "storyctl.js"
+WORDCOUNT = LONG_WRITE_SCRIPTS / "wordcount_core.js"
+
+position = make_tracking_position
+initial_document = make_tracking_init
 
 
 def build_project_wordcount_record(project: Path, chapter: int, *, resolution: str) -> dict[str, object]:
-    script = (
+    return node_eval(
         'const wc = require(process.argv[1]);'
-        'const res = wc.buildProjectWordcountRecord(process.argv[2], Number(process.argv[3]), { resolution: process.argv[4] });'
-        'process.stdout.write(JSON.stringify(res));'
+        'process.stdout.write(JSON.stringify(wc.buildProjectWordcountRecord(process.argv[2], Number(process.argv[3]), { resolution: process.argv[4] })));',
+        WORDCOUNT, project, chapter, resolution, parse_json=True,
     )
-    completed = subprocess.run(
-        [NODE, "-e", script, str(WORDCOUNT), str(project), str(chapter), resolution],
-        text=True, encoding="utf-8", capture_output=True, check=True,
-    )
-    return json.loads(completed.stdout)
-
-
-def position(*, volume: str = "第一卷·军宣整顿", start: int = 1) -> dict[str, object]:
-    return {
-        "volume": volume,
-        "volume_start_chapter": start,
-        "story_time": "实弹训练两天后",
-        "scene": "火箭军文工团高层看片会",
-    }
-
-
-def initial_document(
-    *,
-    last_chapter: int = 0,
-) -> dict[str, object]:
-    document: dict[str, object] = {
-        "schema_version": 1,
-        "book_title": "让你管账号，你高燃混剪炸全网",
-        "last_chapter": last_chapter,
-        "context": {
-            "position": position(),
-            "long_term_constraints": ["军方培养江晨的后续安排尚未向读者揭示。"],
-            "active_character_names": [],
-            "continuity_risks": [],
-            "recent_chapters": [
-                {"chapter": chapter, "summary": f"第{chapter}章军宣账号继续扩大影响。"}
-                for chapter in range(max(1, last_chapter - 2), last_chapter + 1)
-            ],
-            "next_chapter_commitments": ["推进五天百万粉任务。"] if last_chapter else [],
-        },
-        "character_snapshots": {},
-        "foreshadow": [],
-        "timeline_events": [],
-    }
-    return document
 
 
 def snapshot(*, state: str = "军内认可继续抬升", items: int = 1, repeat: int = 1) -> dict[str, object]:
@@ -81,10 +58,7 @@ def snapshot(*, state: str = "军内认可继续抬升", items: int = 1, repeat:
         "location": "火箭军文工团高层看片会",
         "goal": "完成五天百万粉任务",
         "state": state,
-        **{
-            field: [f"第{index + 1}项：{phrase * repeat}" for index in range(items)]
-            for field, phrase in phrases.items()
-        },
+        **{field: [f"第{index + 1}项：{phrase * repeat}" for index in range(items)] for field, phrase in phrases.items()},
     }
 
 
@@ -97,77 +71,32 @@ def transaction(
     timeline: bool = False,
     next_commitment: str = "结算百万粉任务并承接老兵主题。",
 ) -> dict[str, object]:
-    character_changes = [{"name": "江晨", "change": "作品价值获军内高层确认"}] if character else []
-    foreshadow_changes = (
-        [
-            {
-                "action": "upsert",
-                "id": "F027",
-                "summary": "专业团队仍拍不出江晨原版的灵魂。",
-                "planted_chapter": chapter,
-                "planned_resolution_chapter": chapter + 8,
-                "status": "已埋",
-                "importance": "高",
-            }
-        ]
-        if foreshadow
-        else []
+    return make_tracking_tx(
+        chapter,
+        mode=mode,
+        next_commitment=next_commitment,
+        character_changes=[{"name": "江晨", "change": "作品价值获军内高层确认"}] if character else [],
+        foreshadow_changes=[{
+            "action": "upsert", "id": "F027", "summary": "专业团队仍拍不出江晨原版的灵魂。",
+            "planted_chapter": chapter, "planned_resolution_chapter": chapter + 8, "status": "已埋", "importance": "高",
+        }] if foreshadow else [],
+        timeline_events=[{
+            "action": "upsert", "id": "E010", "story_time": "实弹训练两天后",
+            "objective_fact": "军方培养江晨另有尚未公开的后续安排。",
+            "reader_knowledge": "读者只知道专业重拍版被否决，不知道后续培养安排。",
+            "reveal_status": "未揭示", "reveal_chapter": None, "characters": ["江晨", "钟嘉嘉"],
+        }] if timeline else [],
+        active_character_names=["江晨"] if character else [],
+        character_snapshots={"江晨": snapshot()} if character else {},
     )
-    timeline_events = (
-        [
-            {
-                "action": "upsert",
-                "id": "E010",
-                "story_time": "实弹训练两天后",
-                "objective_fact": "军方培养江晨另有尚未公开的后续安排。",
-                "reader_knowledge": "读者只知道专业重拍版被否决，不知道后续培养安排。",
-                "reveal_status": "未揭示",
-                "reveal_chapter": None,
-                "characters": ["江晨", "钟嘉嘉"],
-            }
-        ]
-        if timeline
-        else []
-    )
-    return {
-        "schema_version": 1,
-        "mode": mode,
-        "chapter": chapter,
-        "chapter_title": f"军宣爆款·{chapter}",
-        "delta": {
-            "result": f"江晨在第{chapter}章继续扩大军宣作品影响力。",
-            "character_changes": character_changes,
-            "foreshadow_changes": foreshadow_changes,
-            "timeline_events": timeline_events,
-            "constraints": [],
-            "next_chapter_commitments": [next_commitment],
-        },
-        "context": {
-            "position": position(),
-            "long_term_constraints": ["军方培养江晨的后续安排尚未向读者揭示。"],
-            "active_character_names": ["江晨"] if character else [],
-            "continuity_risks": [],
-        },
-        "character_snapshots": {"江晨": snapshot()} if character else {},
-    }
-
-
-def load_tool_module():
-    spec = importlib.util.spec_from_file_location("tracking_commit_under_test", TOOL)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 class TrackingCommitTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
         self.project = Path(self.temporary.name) / "让你管账号，你高燃混剪炸全网"
         self.project.mkdir()
-
-    def tearDown(self) -> None:
-        self.temporary.cleanup()
 
     def run_tool(
         self,
@@ -177,62 +106,32 @@ class TrackingCommitTests(unittest.TestCase):
         extra: list[str] | None = None,
         expect: int = 0,
     ) -> subprocess.CompletedProcess[str]:
-        args = [NODE, str(TOOL), command, "--project", str(self.project), *(extra or [])]
+        args: list[object] = [command, "--project", self.project, *(extra or [])]
         if document is not None:
             document = json.loads(json.dumps(document, ensure_ascii=False))
             if command == "commit" and "expected_state_revision" not in document:
                 document["expected_state_revision"] = self.read_state()["state_revision"]
-            input_path = Path(self.temporary.name) / f"{command}-{os.urandom(4).hex()}.json"
-            input_path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
-            args.extend(["--input", str(input_path)])
-        # 工具按 UTF-8 直写字节；text=True 默认按 locale 解码，Windows 的 cp1252
-        # 会在读中文提示时 UnicodeDecodeError，必须显式指定 UTF-8。
-        completed = subprocess.run(
-            args, text=True, capture_output=True, check=False, encoding="utf-8"
-        )
-        self.assertEqual(
-            completed.returncode,
-            expect,
-            msg=f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}",
-        )
+            input_path = write_json(Path(self.temporary.name) / f"{command}-{os.urandom(4).hex()}.json", document)
+            args.extend(["--input", input_path])
+        completed = run_node(TOOL, *args)
+        self.assertEqual(completed.returncode, expect, msg=f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}")
         return completed
 
     def init(self, *, last_chapter: int = 0) -> None:
-        self.run_tool(
-            "init",
-            initial_document(last_chapter=last_chapter),
-        )
+        self.run_tool("init", initial_document(last_chapter=last_chapter))
 
     def write_chapter_contract(self, chapter: int, *, actual: int = 800, target: int = 1000) -> bytes:
-        (self.project / "大纲").mkdir(exist_ok=True)
-        (self.project / "正文").mkdir(exist_ok=True)
-        width = max(3, len(str(chapter)))
-        (self.project / "大纲" / f"细纲_第{chapter:0{width}d}章.md").write_text(
-            f"- 字数目标：{target} 字\n- 字数口径：visible_chars_v1\n",
-            encoding="utf-8",
-        )
-        body = ("# 标题\n" + "字" * actual + "。\n").encode("utf-8")
-        (self.project / "正文" / f"第{chapter:0{width}d}章_测试.md").write_bytes(body)
-        return body
+        return _write_chapter_contract(self.project, chapter, actual=actual, target=target)
 
-    def bind_wordcount(
-        self,
-        document: dict[str, object],
-        *,
-        resolution: str = "accepted_current_length",
-    ) -> dict[str, object]:
+    def bind_wordcount(self, document: dict[str, object], *, resolution: str = "accepted_current_length") -> dict[str, object]:
         chapter = int(document["chapter"])
         if "expected_state_revision" not in document:
             document["expected_state_revision"] = self.read_state()["state_revision"]
-        document["wordcount"] = build_project_wordcount_record(
-            self.project,
-            chapter,
-            resolution=resolution,
-        )
+        document["wordcount"] = build_project_wordcount_record(self.project, chapter, resolution=resolution)
         return document
 
     def read_state(self) -> dict[str, object]:
-        return json.loads((self.project / "追踪/_tracking-state.json").read_text(encoding="utf-8"))
+        return read_json(self.project / "追踪/_tracking-state.json")
 
     def test_init_creates_one_structured_authority_and_only_derived_views(self) -> None:
         self.init()
@@ -410,10 +309,7 @@ class TrackingCommitTests(unittest.TestCase):
             'try { mod.applyTransaction(process.argv[2], doc); process.exit(1); }'
             'catch (err) { if (err.message !== "injected derived-view failure") throw err; }'
         )
-        completed = subprocess.run(
-            [NODE, "-e", fail_script, str(TOOL), str(self.project), json.dumps(document, ensure_ascii=False)],
-            text=True, encoding="utf-8", capture_output=True, check=False,
-        )
+        completed = node_eval(fail_script, TOOL, self.project, json.dumps(document, ensure_ascii=False), expect=None)
         self.assertEqual(completed.returncode, 0, completed.stderr)
 
         self.assertEqual(self.read_state()["state_revision"], 0)
@@ -527,18 +423,12 @@ class TrackingCommitTests(unittest.TestCase):
 
     def test_draft_prefills_current_context_so_only_the_delta_is_written(self) -> None:
         self.init()
-        (self.project / "大纲").mkdir(exist_ok=True)
-        (self.project / "大纲" / "细纲_第001章.md").write_text("### 第 1 章：看片会\n", encoding="utf-8")
-        completed = subprocess.run(
-            [NODE, str(TOOL), "draft", "--project", str(self.project), "--chapter", "1"],
-            text=True, capture_output=True, check=False, encoding="utf-8")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        guide = json.loads(completed.stdout)
-        draft_path = Path(guide["draft"])
+        write_text(self.project / "大纲/细纲_第001章.md", "### 第 1 章：看片会\n")
+        guide, draft_path = self.draft(1)
         self.assertEqual(draft_path, self.project / ".story/work/第001章/tracking.json")
         self.assertEqual(guide["mode"], "append")
         self.assertEqual(guide["limits_chars"]["delta.result"], 160)
-        draft = json.loads(draft_path.read_text(encoding="utf-8"))
+        draft = read_json(draft_path)
         self.assertEqual(draft["chapter_title"], "看片会")
         self.assertEqual(draft["expected_state_revision"], self.read_state()["state_revision"])
         self.assertEqual(draft["context"]["long_term_constraints"],
@@ -552,14 +442,11 @@ class TrackingCommitTests(unittest.TestCase):
         self.run_tool("commit", draft, expect=2)
         self.assertEqual(self.read_state()["last_committed_chapter"], 0)
         draft["context"]["position"].update({"story_time": "看片会当晚", "scene": "剪辑室"})
-        draft_path.write_text(json.dumps(draft, ensure_ascii=False), encoding="utf-8")
+        write_json(draft_path, draft)
         # 重跑 draft 只刷新修订号，不冲掉已填内容。
-        again = subprocess.run(
-            [NODE, str(TOOL), "draft", "--project", str(self.project), "--chapter", "1"],
-            text=True, capture_output=True, check=False, encoding="utf-8")
-        self.assertEqual(again.returncode, 0, again.stderr)
-        self.assertIn("原样保留", json.loads(again.stdout)["fill"])
-        draft = json.loads(draft_path.read_text(encoding="utf-8"))
+        again_guide, _ = self.draft(1)
+        self.assertIn("原样保留", again_guide["fill"])
+        draft = read_json(draft_path)
         self.assertEqual(draft["delta"]["result"], "江晨在看片会上保住了原版。")
         self.run_tool("commit", draft)
         self.assertEqual(self.read_state()["last_committed_chapter"], 1)
@@ -636,11 +523,8 @@ class TrackingCommitTests(unittest.TestCase):
 
     def test_draft_shows_entry_shapes_from_the_validator_constants(self) -> None:
         self.init()
-        completed = subprocess.run(
-            [NODE, str(TOOL), "draft", "--project", str(self.project), "--chapter", "1"],
-            text=True, capture_output=True, check=False, encoding="utf-8")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        shapes = json.loads(completed.stdout)["shapes"]
+        guide, _ = self.draft(1)
+        shapes = guide["shapes"]
         foreshadow = shapes["delta.foreshadow_changes[]"]
         self.assertEqual(foreshadow["planted_chapter"], 1)
         self.assertEqual(foreshadow["status"], "已埋|已回收|已过期|放弃")
@@ -653,23 +537,19 @@ class TrackingCommitTests(unittest.TestCase):
 
     def test_redraft_with_stale_revision_rebuilds_context_and_keeps_filled_parts(self) -> None:
         self.init()
-        (self.project / "大纲").mkdir(exist_ok=True)
-        (self.project / "大纲" / "细纲_第001章.md").write_text("### 第 1 章：看片会\n", encoding="utf-8")
-        draft_cmd = [NODE, str(TOOL), "draft", "--project", str(self.project), "--chapter", "1"]
-        first = subprocess.run(draft_cmd, text=True, capture_output=True, check=False, encoding="utf-8")
-        draft_path = Path(json.loads(first.stdout)["draft"])
+        write_text(self.project / "大纲/细纲_第001章.md", "### 第 1 章：看片会\n")
+        _, draft_path = self.draft(1)
         state = self.read_state()
         # 过期草稿：中间别的事务改过 state 后，旧草稿的修订号与 context 都是旧的。
-        stale = json.loads(draft_path.read_text(encoding="utf-8"))
+        stale = read_json(draft_path)
         stale["expected_state_revision"] = state["state_revision"] + 7
         stale["context"]["position"]["volume"] = "旧卷名"
         stale["delta"]["result"] = "江晨保住了原版。"
         stale["context"]["position"].update({"story_time": "当晚", "scene": "剪辑室"})
-        draft_path.write_text(json.dumps(stale, ensure_ascii=False), encoding="utf-8")
-        again = subprocess.run(draft_cmd, text=True, capture_output=True, check=False, encoding="utf-8")
-        self.assertEqual(again.returncode, 0, again.stderr)
-        self.assertIn("context 按当前状态重建", json.loads(again.stdout)["fill"])
-        rebuilt = json.loads(draft_path.read_text(encoding="utf-8"))
+        write_json(draft_path, stale)
+        again_guide, _ = self.draft(1)
+        self.assertIn("context 按当前状态重建", again_guide["fill"])
+        rebuilt = read_json(draft_path)
         self.assertEqual(rebuilt["expected_state_revision"], state["state_revision"])
         self.assertEqual(rebuilt["context"]["position"]["volume"], state["context"]["position"]["volume"])
         self.assertEqual(rebuilt["delta"]["result"], "江晨保住了原版。")
@@ -680,24 +560,20 @@ class TrackingCommitTests(unittest.TestCase):
 
     def test_redraft_merge_keeps_the_drafts_own_additions_and_retirements(self) -> None:
         self.init()
-        (self.project / "大纲").mkdir(exist_ok=True)
-        (self.project / "大纲" / "细纲_第001章.md").write_text("### 第 1 章：看片会\n", encoding="utf-8")
-        draft_cmd = [NODE, str(TOOL), "draft", "--project", str(self.project), "--chapter", "1"]
-        first = subprocess.run(draft_cmd, text=True, capture_output=True, check=False, encoding="utf-8")
-        draft_path = Path(json.loads(first.stdout)["draft"])
+        write_text(self.project / "大纲/细纲_第001章.md", "### 第 1 章：看片会\n")
+        _, draft_path = self.draft(1)
         state = self.read_state()
         old = state["context"]["long_term_constraints"][0]
-        stale = json.loads(draft_path.read_text(encoding="utf-8"))
+        stale = read_json(draft_path)
         stale["expected_state_revision"] = state["state_revision"] + 7
         stale["context"]["long_term_constraints"] = ["本章新立的约束。"]  # 删旧条目、加新条目
         stale["delta"]["retired_context_items"] = [old]
         stale["delta"]["result"] = "江晨保住了原版。"
         stale["context"]["position"].update({"story_time": "当晚", "scene": "剪辑室", "volume": "旧卷名"})
-        draft_path.write_text(json.dumps(stale, ensure_ascii=False), encoding="utf-8")
-        again = subprocess.run(draft_cmd, text=True, capture_output=True, check=False, encoding="utf-8")
-        guide = json.loads(again.stdout)
+        write_json(draft_path, stale)
+        guide, _ = self.draft(1)
         self.assertIn("卷信息与当前状态不同", guide["fill"])
-        rebuilt = json.loads(draft_path.read_text(encoding="utf-8"))
+        rebuilt = read_json(draft_path)
         # 本章的新增留下、退役的不回来。
         self.assertEqual(rebuilt["context"]["long_term_constraints"], ["本章新立的约束。"])
         self.run_tool("commit", rebuilt)
@@ -707,32 +583,26 @@ class TrackingCommitTests(unittest.TestCase):
         self.init()
         self.run_tool("commit", transaction(1))
         # 修订草稿：中间可能插进新章并退役条目，旧草稿多出的条目不能自动带回。
-        draft_cmd = [NODE, str(TOOL), "draft", "--project", str(self.project), "--chapter", "1"]
-        first = subprocess.run(draft_cmd, text=True, capture_output=True, check=False, encoding="utf-8")
-        self.assertEqual(json.loads(first.stdout)["mode"], "revision")
-        draft_path = Path(json.loads(first.stdout)["draft"])
+        guide, draft_path = self.draft(1)
+        self.assertEqual(guide["mode"], "revision")
         state = self.read_state()
-        stale = json.loads(draft_path.read_text(encoding="utf-8"))
+        stale = read_json(draft_path)
         stale["expected_state_revision"] = state["state_revision"] + 7
         stale["context"]["long_term_constraints"].append("已被后续章节退役的条目。")
         stale["context"]["active_character_names"].append("路人乙")
         stale["character_snapshots"] = {"路人乙": {"name": "路人乙"}}  # 后续章节已退役的角色的旧快照
-        draft_path.write_text(json.dumps(stale, ensure_ascii=False), encoding="utf-8")
-        again = subprocess.run(draft_cmd, text=True, capture_output=True, check=False, encoding="utf-8")
-        fill = json.loads(again.stdout)["fill"]
-        rebuilt = json.loads(draft_path.read_text(encoding="utf-8"))
+        write_json(draft_path, stale)
+        again_guide, _ = self.draft(1)
+        fill = again_guide["fill"]
+        rebuilt = read_json(draft_path)
         self.assertEqual(rebuilt["context"]["long_term_constraints"], state["context"]["long_term_constraints"])
         self.assertNotIn("路人乙", rebuilt["context"]["active_character_names"])
-        self.assertIn("没有自动带回", fill)
-        self.assertIn("已被后续章节退役的条目。", fill)
-        self.assertIn("在场角色 路人乙", fill)
-        self.assertIn("角色快照 路人乙", fill)
+        for needle in ("没有自动带回", "已被后续章节退役的条目。", "在场角色 路人乙", "角色快照 路人乙"):
+            self.assertIn(needle, fill)
         self.assertEqual(rebuilt["character_snapshots"], {})
 
-    def draft(self, chapter: int) -> tuple[dict[str, object], Path]:
-        completed = subprocess.run(
-            [NODE, str(TOOL), "draft", "--project", str(self.project), "--chapter", str(chapter)],
-            text=True, capture_output=True, check=False, encoding="utf-8")
+    def draft(self, chapter: int, *extra: str) -> tuple[dict[str, object], Path]:
+        completed = run_node(TOOL, "draft", "--project", self.project, "--chapter", chapter, *extra)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         guide = json.loads(completed.stdout)
         return guide, Path(guide["draft"])
@@ -1001,19 +871,33 @@ class TrackingCommitTests(unittest.TestCase):
         self.assertNotIn("江晨", self.read_state()["characters"])
         self.run_tool("check")
 
-    def test_retirement_is_rejected_in_a_revision(self) -> None:
+    def test_retirement_rules_in_a_revision(self) -> None:
         self.init(last_chapter=20)
+        # retired_characters 仍仅限 append，revision 必须拒绝
         retire = transaction(10, mode="revision")
         retire["delta"]["retired_characters"] = ["江晨"]
         result = self.run_tool("commit", retire, expect=2)
         self.assertIn("append transaction", result.stderr)
 
+        # 未在 retired_context_items 声明的静默删除仍被拒绝
+        silent_drop = transaction(10, mode="revision")
+        silent_drop["context"]["long_term_constraints"] = []
+        result = self.run_tool("commit", silent_drop, expect=2)
+        self.assertIn("retired_context_items", result.stderr)
+        self.assertEqual(self.read_state()["state_revision"], 0)
+
+        # 修订中显式通过 delta.retired_context_items 退役已兑现的长期约束：正常通过并写入退役登记
+        constraint = "军方培养江晨的后续安排尚未向读者揭示。"
         drop = transaction(10, mode="revision")
         drop["context"]["long_term_constraints"] = []
-        drop["delta"]["retired_context_items"] = ["军方培养江晨的后续安排尚未向读者揭示。"]
-        result = self.run_tool("commit", drop, expect=2)
-        self.assertIn("append transaction", result.stderr)
-        self.assertEqual(self.read_state()["state_revision"], 0)
+        drop["delta"]["retired_context_items"] = [constraint]
+        self.run_tool("commit", drop, expect=0)
+        self.assertEqual(self.read_state()["state_revision"], 1)
+        self.assertEqual(self.read_state()["context"]["long_term_constraints"], [])
+        record_text = (self.project / "追踪/逐章记录/第010章.md").read_text(encoding="utf-8")
+        self.assertIn("## 本章退役登记", record_text)
+        self.assertIn(constraint, record_text)
+        self.run_tool("check", extra=["--strict"])
 
     def test_retiring_a_still_active_character_is_rejected(self) -> None:
         self.init()
@@ -1245,7 +1129,7 @@ class TrackingCommitTests(unittest.TestCase):
         self.assertIn("snapshot_files", missing_gu.stderr)
         self.assertEqual(self.read_state()["last_committed_chapter"], 61)
 
-        # 通过 storyctl.py chapter commit 正式提交第 62 章，验证工作目录连同 snapshots/ 自动清理。
+        # 通过 storyctl.js chapter commit 正式提交第 62 章，验证工作目录连同 snapshots/ 自动清理。
         (self.project / "正文/第062章_驰援西营.md").write_text(
             "# 第062章 驰援西营\n"
             + "\n".join(f"顾长渊在西营核对第{i}册军械账目，沈砚旁证北境第{i}道暗桩口供。" for i in range(1, 36))
@@ -1255,13 +1139,7 @@ class TrackingCommitTests(unittest.TestCase):
         gu_from_disk["knowledge"].append("顾长渊新知：西营军械库暗门已被妖族识破")
         draft62["character_snapshots"] = {"顾长渊": gu_from_disk}
         draft62_path.write_text(json.dumps(draft62, ensure_ascii=False), encoding="utf-8")
-        storyctl_commit = subprocess.run(
-            [
-                NODE, str(STORYCTL), "chapter", "commit",
-                "--project", str(self.project), "--chapter", "62", "--input", str(draft62_path),
-            ],
-            text=True, capture_output=True, check=False, encoding="utf-8",
-        )
+        storyctl_commit = run_node(STORYCTL, "chapter", "commit", "--project", self.project, "--chapter", "62", "--input", draft62_path)
         self.assertEqual(storyctl_commit.returncode, 0, storyctl_commit.stdout + storyctl_commit.stderr)
         self.assertFalse((self.project / ".story/work/第062章").exists())
         self.assertEqual(len(self.read_state()["characters"]["顾长渊"]["knowledge"]), 29)
@@ -1309,10 +1187,7 @@ class TrackingCommitTests(unittest.TestCase):
             "skills/story-import/scripts/tracking_commit.js",
             "skills/story-review/scripts/tracking_commit.js",
         ):
-            checked = subprocess.run(
-                [NODE, str(ROOT / copy_rel), "check", "--project", str(self.project)],
-                text=True, capture_output=True, check=False, encoding="utf-8",
-            )
+            checked = run_node(ROOT / copy_rel, "check", "--project", self.project)
             self.assertEqual(checked.returncode, 0, f"{copy_rel}: {checked.stderr}")
 
     def test_crlf_derived_views_and_idempotent_append_retry(self) -> None:
@@ -1351,22 +1226,103 @@ class TrackingCommitTests(unittest.TestCase):
         leftovers = list(draft_path.parent.glob("*.tmp"))
         self.assertEqual(leftovers, [], f"atomic draft write left temp files: {leftovers}")
 
-    def test_delta_soft_warns_above_3kb_and_hard_rejects_above_64kb(self) -> None:
+    def test_delta_soft_warns_above_2kb_and_3584b_and_hard_rejects_above_64kb(self) -> None:
         self.init()
-        over_3k = transaction(1)
-        over_3k["delta"]["result"] = "江" * 1200  # ~3600 bytes > 3072B
-        res = self.run_tool("commit", over_3k, expect=0)
+        # 1800B (<2048B) -> no delta size warning
+        under_2k = transaction(1)
+        under_2k["delta"]["result"] = "江" * 450  # ~1350B + headers ~1600B < 2048B
+        res_ok = self.run_tool("commit", under_2k, expect=0)
+        self.assertFalse(any("chapter delta is" in w for w in json.loads(res_ok.stdout)["warnings"]))
+
+        # ~2600B (2048B < size <= 3584B) -> warns target 2048B without hitting 3584B cap
+        mid_2k = transaction(2)
+        mid_2k["delta"]["result"] = "江" * 800  # ~2400B + headers ~2650B
+        res_mid = self.run_tool("commit", mid_2k, expect=0)
+        mid_warnings = json.loads(res_mid.stdout)["warnings"]
+        self.assertTrue(any("2048 bytes" in w and "软上限 3584" in w for w in mid_warnings), mid_warnings)
+
+        # >3584B -> warns recommended cap 3584B
+        over_cap = transaction(3)
+        over_cap["delta"]["result"] = "江" * 1200  # ~3600B + headers ~3850B > 3584B
+        res = self.run_tool("commit", over_cap, expect=0)
         payload = json.loads(res.stdout)
-        self.assertTrue(any("3072 bytes" in w for w in payload["warnings"]))
+        self.assertTrue(any("3584 bytes" in w for w in payload["warnings"]), payload["warnings"])
         self.assertIn("WARNING: chapter delta is", res.stderr)
         self.run_tool("check", extra=["--strict"])
 
-        over_64k = transaction(2)
+        over_64k = transaction(4)
         over_64k["delta"]["result"] = "江" * 23000  # ~69000 bytes > 65536B
         before = self.read_state()
         rejected = self.run_tool("commit", over_64k, expect=2)
         self.assertIn("exceeds hard cap of 65536 bytes", rejected.stderr)
         self.assertEqual(self.read_state(), before)
+
+    def test_check_emits_soft_stale_snapshot_warning_for_active_char_in_two_timeline_chapters(self) -> None:
+        self.init()
+        # Ch1: 江晨 & 钟嘉嘉 both initialized with snapshots
+        ch1 = transaction(1, character=True)
+        ch1["delta"]["character_changes"].append({"name": "钟嘉嘉", "change": "接手军宣编导协调"})
+        ch1["context"]["active_character_names"] = ["江晨", "钟嘉嘉"]
+        ch1["character_snapshots"]["钟嘉嘉"] = snapshot(state="初步介入项目")
+        self.run_tool("commit", ch1)
+
+        # Ch2: 钟嘉嘉 appears in timeline E011 without snapshot update -> only 1 chapter, no stale warning yet
+        ch2 = transaction(2)
+        ch2["context"]["active_character_names"] = ["江晨", "钟嘉嘉"]
+        ch2["delta"]["timeline_events"] = [{
+            "action": "upsert", "id": "E011", "story_time": "第二天上午",
+            "objective_fact": "钟嘉嘉核对播放数据", "reader_knowledge": "钟嘉嘉在机房盯数据",
+            "reveal_status": "已揭示", "reveal_chapter": 2, "characters": ["钟嘉嘉"],
+        }]
+        self.run_tool("commit", ch2)
+        chk2 = json.loads(self.run_tool("check", extra=["--strict"]).stdout)
+        self.assertFalse(any("stale character snapshot" in w for w in chk2["warnings"]), chk2["warnings"])
+
+        # Ch3: 钟嘉嘉 appears in timeline E012 without snapshot update -> >=2 chapters -> soft stale warning (still exit 0 even --strict)
+        ch3 = transaction(3)
+        ch3["context"]["active_character_names"] = ["江晨", "钟嘉嘉"]
+        ch3["delta"]["timeline_events"] = [{
+            "action": "upsert", "id": "E012", "story_time": "第三天下午",
+            "objective_fact": "钟嘉嘉参与高层复盘", "reader_knowledge": "钟嘉嘉在会上发言",
+            "reveal_status": "已揭示", "reveal_chapter": 3, "characters": ["钟嘉嘉"],
+        }]
+        self.run_tool("commit", ch3)
+        chk3_res = self.run_tool("check", extra=["--strict"], expect=0)
+        chk3 = json.loads(chk3_res.stdout)
+        self.assertTrue(
+            any("stale character snapshot" in w and "钟嘉嘉" in w for w in chk3["warnings"]),
+            chk3["warnings"],
+        )
+
+        # Ch4: Updating 钟嘉嘉's snapshot clears the stale warning
+        ch4 = transaction(4)
+        ch4["context"]["active_character_names"] = ["江晨", "钟嘉嘉"]
+        ch4["delta"]["character_changes"] = [{"name": "钟嘉嘉", "change": "晋升统筹组长"}]
+        ch4["character_snapshots"] = {"钟嘉嘉": snapshot(state="统筹全组进度")}
+        self.run_tool("commit", ch4)
+        chk4 = json.loads(self.run_tool("check", extra=["--strict"]).stdout)
+        self.assertFalse(any("stale character snapshot" in w for w in chk4["warnings"]), chk4["warnings"])
+
+    def test_draft_and_revision_support_range_outline_files(self) -> None:
+        self.init()
+        (self.project / "大纲").mkdir(exist_ok=True)
+        (self.project / "正文").mkdir(exist_ok=True)
+        (self.project / "大纲/细纲_第1-5章.md").write_text(
+            "### 第 1 章：雾夜来客\n- 字数目标：1000 字\n\n### 第 2 章：暗潮涌动\n- 字数目标：1200 字\n",
+            encoding="utf-8",
+        )
+        (self.project / "正文/第001章_雾夜来客.md").write_text(
+            "# 第1章 雾夜来客\n" + "字" * 999 + "。\n", encoding="utf-8"
+        )
+        _, draft1_path = self.draft(1)
+        draft1 = json.loads(draft1_path.read_text(encoding="utf-8"))
+        self.assertEqual(draft1["chapter_title"], "雾夜来客")
+        draft1["delta"]["result"] = "江晨在雾夜接下任务。"
+        draft1["context"]["position"].update({"story_time": "雾夜", "scene": "门岗"})
+        self.run_tool("commit", self.bind_wordcount(draft1, resolution="within_user_band"))
+        # Mode=revision recount via wordcountRecordDrift works cleanly against range-outline file
+        self.run_tool("commit", transaction(1, mode="revision"))
+        self.run_tool("check", extra=["--strict"])
 
     def test_allow_gap_permits_intentional_out_of_order_append_while_default_guards_typos(self) -> None:
         self.init()
@@ -1377,27 +1333,162 @@ class TrackingCommitTests(unittest.TestCase):
         self.assertIn("--allow-gap", blocked.stderr)
 
         # With --allow-gap, draft & commit for chapter 3 succeed with a clear gap warning.
-        draft3 = subprocess.run(
-            [NODE, str(TOOL), "draft", "--project", str(self.project), "--chapter", "3", "--allow-gap"],
-            text=True, capture_output=True, check=False, encoding="utf-8",
-        )
-        self.assertEqual(draft3.returncode, 0, draft3.stderr)
-        self.assertEqual(json.loads(draft3.stdout)["mode"], "append")
+        draft3_guide, _ = self.draft(3, "--allow-gap")
+        self.assertEqual(draft3_guide["mode"], "append")
 
         gap_commit = self.run_tool("commit", transaction(3), extra=["--allow-gap"], expect=0)
         gap_payload = json.loads(gap_commit.stdout)
         self.assertEqual(gap_payload["last_committed_chapter"], 3)
         self.assertTrue(any("跳章提交" in w for w in gap_payload["warnings"]))
 
-        # Default check exits 0 with missing_delta drift warning; --strict fails exit 2.
+        # Intentional --allow-gap records skipped_chapters so both check and check --strict stay clean.
+        state_after_gap = json.loads((self.project / "追踪/_tracking-state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state_after_gap.get("skipped_chapters"), [2])
         soft_check = json.loads(self.run_tool("check", expect=0).stdout)
-        self.assertTrue(any(w["type"] == "missing_delta" and w["chapter"] == 2 for w in soft_check["drift_warnings"]))
-        self.run_tool("check", extra=["--strict"], expect=2)
+        self.assertFalse(any(w["type"] == "missing_delta" and w["chapter"] == 2 for w in soft_check["drift_warnings"]))
+        self.run_tool("check", extra=["--strict"], expect=0)
 
-        # Backfilling skipped chapter 2 via --allow-gap restores strict check cleanliness.
+        # Backfilling skipped chapter 2 via --allow-gap clears skipped_chapters cleanly.
         backfill = self.run_tool("commit", transaction(2), extra=["--allow-gap"], expect=0)
         self.assertEqual(json.loads(backfill.stdout)["last_committed_chapter"], 3)
+        state_after_backfill = json.loads((self.project / "追踪/_tracking-state.json").read_text(encoding="utf-8"))
+        self.assertNotIn("skipped_chapters", state_after_backfill)
         self.run_tool("check", extra=["--strict"])
+
+        # Deleting an unskipped committed delta still raises missing_delta drift and fails --strict.
+        (self.project / "追踪" / "逐章记录" / "第002章.md").unlink()
+        drift_check = json.loads(self.run_tool("check", expect=0).stdout)
+        self.assertTrue(any(w["type"] == "missing_delta" and w["chapter"] == 2 for w in drift_check["drift_warnings"]))
+        self.run_tool("check", extra=["--strict"], expect=2)
+
+    def test_init_archives_all_legacy_unmanaged_tracking_files_without_overwriting(self) -> None:
+        # NEW-BUG-01: legacy hand-written 追踪/上下文.md, 追踪/伏笔.md, 追踪/角色状态/*.md (even without 角色状态.md)
+        # must be archived into 追踪/_旧追踪存档/ before init writes new managed views.
+        tracking = self.project / "追踪"
+        (tracking / "角色状态").mkdir(parents=True)
+        (tracking / "上下文.md").write_text("# 手写旧上下文\n绝不能被覆盖丢失\n", encoding="utf-8")
+        (tracking / "伏笔.md").write_text("# 手写旧伏笔\n老伏笔线索\n", encoding="utf-8")
+        (tracking / "角色状态" / "旧主角.md").write_text("# 旧主角手写卡\n", encoding="utf-8")
+
+        result = self.run_tool("init", initial_document())
+        self.assertIn("_旧追踪存档", result.stderr)
+        archive = tracking / "_旧追踪存档"
+        self.assertEqual((archive / "上下文.md").read_text(encoding="utf-8"), "# 手写旧上下文\n绝不能被覆盖丢失\n")
+        self.assertEqual((archive / "伏笔.md").read_text(encoding="utf-8"), "# 手写旧伏笔\n老伏笔线索\n")
+        self.assertEqual((archive / "角色状态" / "旧主角.md").read_text(encoding="utf-8"), "# 旧主角手写卡\n")
+        self.assertNotIn("绝不能被覆盖丢失", (tracking / "上下文.md").read_text(encoding="utf-8"))
+        self.assertFalse((archive / ".tracking-commit.lock").exists())
+        self.run_tool("check", extra=["--strict"])
+
+    def test_wave7a_empty_managed_subdir_help_and_retired_guidance(self) -> None:
+        # 1) Pre-created empty 追踪/逐章记录/ must NOT trigger _旧追踪存档/.
+        tracking = self.project / "追踪"
+        (tracking / "逐章记录").mkdir(parents=True)
+        res = self.run_tool("init", initial_document())
+        self.assertNotIn("_旧追踪存档", res.stderr)
+        self.assertFalse((tracking / "_旧追踪存档").exists())
+
+        # 2) --help shows per-subcommand usage and init --force gives clear draft-only error.
+        help_res = run_node(TOOL, "--help")
+        self.assertEqual(help_res.returncode, 0)
+        self.assertIn("init   --project DIR --input FILE", help_res.stdout)
+        self.assertIn("draft  --project DIR --chapter N", help_res.stdout)
+
+        init_force = run_node(TOOL, "init", "--project", self.project, "--input", "x.json", "--force")
+        self.assertEqual(init_force.returncode, 2)
+        self.assertIn("only supported by draft", init_force.stderr)
+
+        # 3) Undeclared dropped constraint keeps English prefix and appends draft guidance.
+        tx1 = transaction(1)
+        tx1["context"]["long_term_constraints"] = []
+        drop_res = self.run_tool("commit", tx1, expect=2)
+        self.assertIn("retired_context_items", drop_res.stderr)
+        self.assertIn("draft", drop_res.stderr)
+
+    def test_r091_init_aggregates_all_schema_errors_and_init_draft_template_works(self) -> None:
+        # 1) Hand-written init JSON with multiple typos & missing fields reports ALL issues at once.
+        bad_init = {
+            "schema_version": 1,
+            "book": "药渣铺里的长生账",
+            "context": {
+                "position": {
+                    "volume": "第一卷",
+                    "chapter": 0,
+                    "story_time": "仲秋初三",
+                },
+                "extra_ctx_key": True,
+            },
+        }
+        res = self.run_tool("init", bad_init, expect=2)
+        for expected in [
+            "init input contains unsupported fields: book",
+            "missing required field book_title",
+            "missing required field last_chapter",
+            "context contains unsupported fields: extra_ctx_key",
+            "context.position contains unsupported fields: chapter",
+            "missing required field context.position.volume_start_chapter",
+            "missing required field context.position.scene",
+            "init-draft",
+        ]:
+            self.assertIn(expected, res.stderr)
+
+        # 2) init --init-example prints a minimal valid template without --project/--input.
+        ex = run_node(TOOL, "init", "--init-example")
+        self.assertEqual(ex.returncode, 0, ex.stderr)
+        ex_doc = json.loads(ex.stdout)
+        self.assertEqual(ex_doc["schema_version"], 1)
+        self.assertEqual(ex_doc["last_chapter"], 0)
+        self.assertIn("volume_start_chapter", ex_doc["context"]["position"])
+
+        # 3) init-draft --project --out prefills book_title from 设定/题材定位.md and passes init cleanly.
+        write_text(self.project / "设定/题材定位.md", "- **书名**：《药渣铺里的长生账》\n")
+        out_path = self.project / ".story/work/init.json"
+        draft_res = run_node(TOOL, "init-draft", "--project", self.project, "--out", out_path)
+        self.assertEqual(draft_res.returncode, 0, draft_res.stderr)
+        self.assertEqual(json.loads(draft_res.stdout)["template"]["book_title"], "药渣铺里的长生账")
+        self.assertTrue(out_path.is_file())
+
+        init_res = run_node(TOOL, "init", "--project", self.project, "--input", out_path)
+        self.assertEqual(init_res.returncode, 0, init_res.stderr)
+        self.assertEqual(self.read_state()["book_title"], "药渣铺里的长生账")
+
+    def test_r092_check_strict_detects_body_sha256_drift_and_delta_compression_guidance(self) -> None:
+        self.init()
+        # 1) Legacy committed chapter without wordcount_records / body_sha256 -> 0 false-positive drift warnings.
+        self.run_tool("commit", transaction(1))
+        legacy_chk = json.loads(self.run_tool("check", extra=["--strict"], expect=0).stdout)
+        self.assertEqual(legacy_chk["drift_warnings"], [])
+
+        # 2) Draft append fill guidance includes multi-character compression priority hint.
+        draft2_guide, _ = self.draft(2)
+        self.assertIn("先压已退场配角与已结算伏笔", draft2_guide["fill"])
+
+        # 3) Commit Ch2 with wordcount record (body_sha256); unmodified prose stays clean.
+        body = self.write_chapter_contract(2, actual=1000, target=1000)
+        tx2 = self.bind_wordcount(transaction(2), resolution="within_user_band")
+        tx2["delta"]["result"] = "江" * 800  # also trigger >2048B soft warning with compression guidance
+        commit2 = self.run_tool("commit", tx2, expect=0)
+        commit2_warnings = json.loads(commit2.stdout)["warnings"]
+        self.assertTrue(any("先压已退场配角与已结算伏笔" in w for w in commit2_warnings), commit2_warnings)
+
+        clean_chk = json.loads(self.run_tool("check", extra=["--strict"], expect=0).stdout)
+        self.assertEqual(clean_chk["drift_warnings"], [])
+
+        # 4) Edit Ch2 prose after commit -> check --strict reports explicit body_sha256_drift warning.
+        body_path = self.project / "正文/第002章_测试.md"
+        body_path.write_bytes(body + "补丁修改".encode("utf-8"))
+        drift_res = self.run_tool("check", extra=["--strict"], expect=0)
+        drift_payload = json.loads(drift_res.stdout)
+        sha_drifts = [w for w in drift_payload["drift_warnings"] if w["type"] == "body_sha256_drift"]
+        self.assertEqual(len(sha_drifts), 1, drift_payload)
+        self.assertEqual(sha_drifts[0]["chapter"], 2)
+        self.assertEqual(sha_drifts[0]["current_sha256"], hashlib.sha256(body_path.read_bytes()).hexdigest())
+        self.assertIn("body_sha256", drift_res.stderr)
+
+        # 5) Re-committing Ch2 in revision mode recounts body_sha256 and clears drift_warnings.
+        self.run_tool("commit", transaction(2, mode="revision"), expect=0)
+        cleared_chk = json.loads(self.run_tool("check", extra=["--strict"], expect=0).stdout)
+        self.assertEqual(cleared_chk["drift_warnings"], [])
 
 
 if __name__ == "__main__":

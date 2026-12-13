@@ -19,20 +19,21 @@
  * 书库筛选页是服务端渲染，直接走 HTTPS，不需要 Chrome。
  */
 
-const fs = require("fs");
-const https = require("https");
-const path = require("path");
 const { ab, sleep, evalJSONBase64, scrollLoad, getArg, localDateStamp, runCli } = require("./cdp-utils");
+const {
+  verifyPageHost,
+  truncateDesc,
+  appendDescBlock,
+  hasArg,
+  parseCommonCli,
+  parseLibraryPagesArg,
+  findUrlByTitle,
+  buildMarkdownHeader,
+  writeOutputFile,
+  fetchHttpsText,
+} = require("./long_scan_utils");
 
 const RANK_URL = "https://www.qimao.com/paihang";
-
-/** 连通性 + 页面就绪自检 */
-function probePage(port) {
-  return evalJSONBase64(
-    port,
-    "JSON.stringify({host:location.host,path:location.pathname,len:(document.body&&document.body.innerText||'').length})"
-  );
-}
 
 const CHANNELS = [
   { id: "male", label: "男频", tab: "男生榜", path: "boy" },
@@ -117,8 +118,8 @@ function extractBookUrls(port) {
  * 从页面 innerText 解析结构化书籍数据。
  * 七猫页面文本结构固定：排名→书名→作者→题材→子分类→状态→字数→简介→更新→热度
  */
-function extractBooksFromText(port) {
-  const js =
+function extractBooksFromTextJS() {
+  return (
     "JSON.stringify((()=>{" +
     "var text=document.body.innerText||'';" +
     // 找到榜单数据起始位置
@@ -142,8 +143,8 @@ function extractBooksFromText(port) {
     "  if(!cur)continue;" +
     // 跳过 UI 文字
     "  if(/^(加入书架|立即阅读|蝉联|榜首)/.test(line))continue;" +
-    // 热度（兼容「12.3万 热度」与新书榜「8500 热度」）
-    "  var hm=line.match(/^([\\d.]+(?:\\s*万)?)\\s*热度$/);" +
+    // 热度（兼容「12.3万 热度」、新书榜「8500 热度」以及页面尾部图标字体 PUA 字符如「109.0 万 热度 \uE64B」）
+    "  var hm=line.match(/^([\\d.]+(?:\\s*万)?)\\s*热度(?:\\s*[\\uE000-\\uF8FF]+)?$/);" +
     "  if(hm){cur.heat=hm[1].replace(/\\s+/g,'');continue}" +
     // 最新更新
     "  if(line.indexOf('最近更新')===0){cur.update=line.replace(/^最近更新\\s*/,'');continue}" +
@@ -161,8 +162,12 @@ function extractBooksFromText(port) {
     "}" +
     "if(cur&&cur.title)books.push(cur);" +
     "return books" +
-    "})())";
-  return evalJSONBase64(port, js) || [];
+    "})())"
+  );
+}
+
+function extractBooksFromText(port) {
+  return evalJSONBase64(port, extractBooksFromTextJS()) || [];
 }
 
 /**
@@ -182,15 +187,10 @@ function isUsableBook(book) {
 }
 
 function cleanDesc(value) {
-  const text = String(value || "")
+  const cleaned = String(value || "")
     .replace(/\s*(?:飙升|上升|下降)\s*\d+\s*名\s*$/g, "")
-    .replace(/\s*(?:上一页|下一页)\s*$/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (text.length <= 100) return text;
-  const cut = text.slice(0, 100);
-  const sentence = cut.match(/^[\s\S]*[。！？]/);
-  return (sentence ? sentence[0] : cut) + "...";
+    .replace(/\s*(?:上一页|下一页)\s*$/g, "");
+  return truncateDesc(cleaned, 100);
 }
 
 function summarizeQuality(books, rawCount) {
@@ -224,9 +224,7 @@ function summarizeQuality(books, rawCount) {
 function renderMarkdown(ch, rt, period, url, books, rawCount, now = new Date().toISOString()) {
   const periodLabel = period ? period.label : "";
   const summary = summarizeQuality(books, rawCount);
-  const lines = [
-    `# 七猫 · ${ch.label} · ${rt.label}${periodLabel}`,
-    "",
+  const lines = buildMarkdownHeader(`七猫 · ${ch.label} · ${rt.label}${periodLabel}`, [
     `- 数据质量：${summary.quality}`,
     `- 有效条目：${books.length} / ${rawCount}`,
     `- 问题摘要：${summary.problems.length ? summary.problems.join("；") : "无"}`,
@@ -235,10 +233,7 @@ function renderMarkdown(ch, rt, period, url, books, rawCount, now = new Date().t
     `- 来源：${url}`,
     `- 抓取时间：${now}`,
     `- 条目数：${books.length}`,
-    "",
-    "---",
-    "",
-  ];
+  ]);
 
   for (const b of books) {
     try {
@@ -254,13 +249,7 @@ function renderMarkdown(ch, rt, period, url, books, rawCount, now = new Date().t
       lines.push(`*${meta}*`);
       if (b.update) lines.push(`**最新更新：** ${b.update}`);
       if (b.url) lines.push(`[作品页](${b.url})`);
-      const desc = cleanDesc(b.desc);
-      if (desc) {
-        lines.push("");
-        lines.push("**简介**");
-        lines.push("");
-        lines.push(desc);
-      }
+      appendDescBlock(lines, cleanDesc(b.desc));
       lines.push("", "---", "");
     } catch (bookErr) {
       console.error(`[qimao] ${ch.label}${rt.label} 第${b.rank}条处理出错: ${bookErr.message}`);
@@ -288,6 +277,27 @@ const LIBRARY_DEFAULT_PAGES = 3;
 const LIBRARY_MAX_PAGES = 10;
 const LIBRARY_REQUEST_GAP_MS = 800;
 const LIBRARY_SPARSE_BELOW = 15;
+// 七猫出版频道（ch=3）及混入全站书库的非网文大类与专有子分类，扫描时自动剔除以免污染网文分布。
+const PUBLISHED_MAIN_CATEGORIES = new Set([
+  "人文社科", "出版小说", "少儿教育", "文学艺术", "经典文学", "经管励志", "出版",
+  "出版物", "文学", "社科", "传记", "科普", "医学", "生活", "工具书", "现实主义",
+]);
+const PUBLISHED_SUB_CATEGORIES = new Set([
+  "散文随笔", "健康养生", "科普读物", "历史文化", "成功有道", "少儿读物", "人物传记",
+  "励志鸡汤", "企业管理", "艺术生活", "心理读物", "外国文学", "亲子教育", "理财经济",
+  "中国文学", "评论研究", "诗词歌赋", "思想政治", "历史传记", "现实故事",
+]);
+
+function isPublishedBook(book) {
+  if (!book) return false;
+  if (String(book.channelId || "") === "3") return true;
+  for (const label of [book.genre, book.subGenre]) {
+    if (label && (PUBLISHED_MAIN_CATEGORIES.has(label) || PUBLISHED_SUB_CATEGORIES.has(label))) {
+      return true;
+    }
+  }
+  return false;
+}
 const DESKTOP_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -309,13 +319,9 @@ function categoryUrl(mainId) {
 
 /** 校验 --pages：1 到 10 的整数，默认 3。 */
 function parseLibraryPages(raw) {
-  if (raw === null || raw === undefined) return LIBRARY_DEFAULT_PAGES;
-  const text = String(raw).trim();
-  const pages = /^\d+$/.test(text) ? Number(text) : NaN;
-  if (!Number.isInteger(pages) || pages < 1 || pages > LIBRARY_MAX_PAGES) {
-    throw new Error(`未知 --pages: ${raw}（书库翻页取 1-${LIBRARY_MAX_PAGES} 的整数）`);
-  }
-  return pages;
+  return parseLibraryPagesArg(raw, raw !== null && raw !== undefined, LIBRARY_DEFAULT_PAGES, LIBRARY_MAX_PAGES, {
+    hint: `书库翻页取 1-${LIBRARY_MAX_PAGES} 的整数`,
+  });
 }
 
 /**
@@ -325,47 +331,23 @@ function parseLibraryPages(raw) {
  * 直接报 Parse Error，所以这一个请求放宽头部解析；只读公开页面，不影响别的请求。
  */
 function fetchQimaoHtml(url, redirects = 3) {
-  return new Promise((resolve, reject) => {
-    const options = { headers: DESKTOP_HEADERS, timeout: 15000, insecureHTTPParser: true };
-    const req = https.get(url, options, (res) => {
-      const status = res.statusCode;
-      if (status >= 300 && status < 400 && res.headers.location) {
-        res.resume();
-        if (redirects <= 0) {
-          reject(new Error("重定向超过 3 次"));
-          return;
-        }
-        let next;
-        try {
-          next = new URL(res.headers.location, url);
-        } catch {
-          reject(new Error(`重定向地址无效：${res.headers.location}`));
-          return;
-        }
-        if (next.protocol !== "https:" || next.host !== LIBRARY_HOST || !next.pathname.startsWith("/shuku/")) {
-          reject(new Error(`被重定向到 ${next.host}${next.pathname}，不是七猫书库页（可能被风控或登录页拦住）`));
-          return;
-        }
-        fetchQimaoHtml(next.toString(), redirects - 1).then(resolve, reject);
-        return;
-      }
-      if (status !== 200) {
-        res.resume();
-        reject(new Error(`HTTP ${status}`));
-        return;
-      }
-      let body = "";
-      res.setEncoding("utf8");
-      res.on("data", (chunk) => {
-        body += chunk;
-        if (body.length > MAX_HTML_BYTES) req.destroy(new Error("页面大小异常"));
-      });
-      res.on("end", () => resolve(body));
-      res.on("error", reject);
-    });
-    req.on("timeout", () => req.destroy(new Error("请求超时（15 秒）")));
-    req.on("error", reject);
-  });
+  return fetchHttpsText(
+    url,
+    {
+      headers: DESKTOP_HEADERS,
+      timeout: 15000,
+      insecureHTTPParser: true,
+      maxBytes: MAX_HTML_BYTES,
+      strictStatus200: true,
+      timeoutMsg: "请求超时（15 秒）",
+      tooManyRedirectsMsg: "重定向超过 3 次",
+      validateRedirect: (next) =>
+        next.protocol !== "https:" || next.host !== LIBRARY_HOST || !next.pathname.startsWith("/shuku/")
+          ? `被重定向到 ${next.host}${next.pathname}，不是七猫书库页（可能被风控或登录页拦住）`
+          : null,
+    },
+    redirects
+  );
 }
 
 const HTML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -468,7 +450,7 @@ function parseShukuPage(html) {
     const idMatch = href.match(/\/shuku\/(\d+)\/?(?:[?#]|$)/);
     const categoryEl = firstByClass(chunk, "s-category");
     const categoryHref = categoryEl ? attrValue(categoryEl.attrs, "href") || "" : "";
-    const categoryIds = categoryHref.match(/\/shuku\/a-(\d+)-(\d+)-/);
+    const categoryIds = categoryHref.match(/\/shuku\/([a-z0-9]+)-(\d+)-(\d+)-/i);
     const text = (cls) => {
       const el = firstByClass(chunk, cls);
       return el ? htmlText(el.inner) : "";
@@ -481,7 +463,8 @@ function parseShukuPage(html) {
       author: text("s-author"),
       genre: "",
       subGenre: categoryEl ? htmlText(categoryEl.inner) : "",
-      mainId: categoryIds ? categoryIds[1] : "",
+      channelId: categoryIds ? categoryIds[1] : "",
+      mainId: categoryIds ? categoryIds[2] : "",
       status: text("s-status"),
       words: normalizeWords(text("s-words-num")),
       update: text("s-update-time"),
@@ -547,9 +530,10 @@ function summarizeLibraryQuality(books, rawCount, pageProblems) {
   return { linked, problems, quality: problems.length ? "[存在问题]" : "[OK]" };
 }
 
-function renderLibraryMarkdown({ books, rawCount, pages, pagesRead, pageProblems = [], now = new Date().toISOString() }) {
+function renderLibraryMarkdown({ books, rawCount, pages, pagesRead, pageProblems = [], excludedPublished = 0, now = new Date().toISOString() }) {
   const summary = summarizeLibraryQuality(books, rawCount, pageProblems);
   const range = pagesRead < pages ? `取前 ${pages} 页（实取 ${pagesRead} 页）` : `取前 ${pages} 页`;
+  const publishedNote = excludedPublished > 0 ? `；已排除出版/非网文 ${excludedPublished} 本` : "";
   const lines = [
     `# 七猫 · ${LIBRARY_LIST}`,
     "",
@@ -558,7 +542,7 @@ function renderLibraryMarkdown({ books, rawCount, pages, pagesRead, pageProblems
     `- 问题摘要：${summary.problems.length ? summary.problems.join("；") : "无"}`,
     `- 作品页链接：${summary.linked} / ${books.length}`,
     `- 来源：${libraryPageUrl(1)}`,
-    `- 筛选：${LIBRARY_FILTER_NOTE}；${LIBRARY_SORT}排序，${range}；名次即页序，书库页没有热度数字`,
+    `- 筛选：${LIBRARY_FILTER_NOTE}；${LIBRARY_SORT}排序，${range}；名次即页序，书库页没有热度数字${publishedNote}`,
     `- 抓取时间：${now}`,
     `- 条目数：${books.length}`,
     "",
@@ -658,14 +642,24 @@ async function scrapeLibrary(pages) {
   }
   for (const book of books) book.genre = mainNames.get(book.mainId) || "";
 
+  const webnovelBooks = books.filter((book) => !isPublishedBook(book));
+  const excludedPublished = books.length - webnovelBooks.length;
+  webnovelBooks.forEach((book, idx) => {
+    book.rank = idx + 1;
+  });
+  if (excludedPublished > 0) {
+    console.log(`  已过滤出版/非网文 ${excludedPublished} 本`);
+  }
+
   const { content, summary } = renderLibraryMarkdown({
-    books,
-    rawCount: books.length + invalid,
+    books: webnovelBooks,
+    rawCount: webnovelBooks.length + invalid,
     pages,
     pagesRead,
     pageProblems,
+    excludedPublished,
   });
-  console.log(`  ✓ 提取 ${books.length} 本（链接 ${summary.linked}/${books.length}，${summary.quality}）`);
+  console.log(`  ✓ 提取 ${webnovelBooks.length} 本（链接 ${summary.linked}/${webnovelBooks.length}，${summary.quality}）`);
   return { content, partialReasons: pageProblems };
 }
 
@@ -674,18 +668,12 @@ async function scrapeLibrary(pages) {
 // ---------------------------------------------------------------------------
 
 const args = process.argv.slice(2);
-const PORT = parseInt(getArg(args, "--port") || "9222", 10);
-const OUTDIR = getArg(args, "--outdir") || ".";
+const { port: PORT, outDir: OUTDIR } = parseCommonCli(args);
 const CHANNEL = getArg(args, "--channel") || "male";
 const RANKTYPE = getArg(args, "--type") || "hot";
 const PERIOD = getArg(args, "--period") || "day";
 const SOURCE = getArg(args, "--source") || "rank";
 const PAGES_ARG = getArg(args, "--pages");
-
-/** 参数是否显式出现过（含 --x=value 写法）；书库模式下用来拒绝排行榜专用参数。 */
-function hasArg(argv, name) {
-  return argv.some((arg) => arg === name || String(arg).startsWith(`${name}=`));
-}
 
 function scrapeRank(port, channelId, rankTypeId, periodId) {
   const ch = CHANNELS.find((c) => c.id === channelId);
@@ -706,17 +694,8 @@ function scrapeRank(port, channelId, rankTypeId, periodId) {
     sleep(3000);
 
     // 连通性自检：CDP 未起/被重定向时给可操作报错，而非静默产空
-    const probe = probePage(port);
-    if (!probe) {
-      console.error(
-        `  ✗ CDP 无响应。请确认已用 browser-cdp 启动 Chrome（端口 ${port}），且 agent-browser 可用。`
-      );
-      return null;
-    }
-    if (probe.host && probe.host.indexOf("qimao") === -1) {
-      console.error(`  ✗ 当前页面非七猫（host=${probe.host}），可能被重定向，已跳过。`);
-      return null;
-    }
+    const probe = verifyPageHost(port, "qimao", "七猫", { includePath: true });
+    if (!probe) return null;
     const observed = extractObservedSelection(port);
     if (!selectionMatches(observed, channelId, rankTypeId, periodId)) {
       console.error(
@@ -747,10 +726,9 @@ function scrapeRank(port, channelId, rankTypeId, periodId) {
   }
 
   // 按标题匹配 URL（书名归一后比对，吸收空白差异）
-  const norm = (s) => (s || "").replace(/\s+/g, "");
   for (const b of books) {
     try {
-      const matched = urls.find((u) => norm(u.title) === norm(b.title));
+      const matched = findUrlByTitle(b.title, urls);
       if (matched) b.url = matched.url;
     } catch (matchErr) {
       console.error(`[qimao] URL匹配出错（#${b.rank} ${b.title}）: ${matchErr.message}`);
@@ -844,9 +822,7 @@ async function main() {
     }
 
     const filename = outputFilename(target.channel, target.rankType, target.period, localDateStamp());
-    fs.mkdirSync(OUTDIR, { recursive: true });
-    const filepath = path.join(OUTDIR, filename);
-    fs.writeFileSync(filepath, content, "utf-8");
+    const filepath = writeOutputFile(OUTDIR, filename, content);
     written++;
     console.log(`  ✓ 已保存: ${filepath}`);
   }
@@ -864,8 +840,12 @@ if (require.main === module) {
 }
 
 module.exports = {
+  extractBooksFromTextJS,
   extractBooksFromText,
   isUsableBook,
+  isPublishedBook,
+  PUBLISHED_MAIN_CATEGORIES,
+  PUBLISHED_SUB_CATEGORIES,
   cleanDesc,
   renderMarkdown,
   rankUrl,
