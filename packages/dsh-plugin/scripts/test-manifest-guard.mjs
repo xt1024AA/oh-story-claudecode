@@ -26,6 +26,10 @@ import { checkManifest, BASELINE_RUNTIMES } from "./check-manifest.mjs";
 
 const PACKAGE_DIR = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
+/** 真实清单里的 peer 范围：事故 12「还原」必须还原成它，而不是写死某一个历史基线。 */
+const REAL_PEER_RANGE = JSON.parse(readFileSync(join(PACKAGE_DIR, "package.json"), "utf8"))
+  .peerDependencies["@deepseek-ai/dsh-skill-filesystem"];
+
 /** 守卫真正会读的路径（只复制这些，避免把 400+ 个 skill 文件搬来搬去）。 */
 const COPY = ["package.json", "cordis.patch.yml", "locale", "icon.svg", "lib/index.js", "skills"];
 
@@ -181,7 +185,7 @@ test("改回正确写法 → 复绿", () => {
   });
   if (runGuard(dir).length === 0) throw new Error("改坏后仍通过，变异无效");
   patchJson(dir, (m) => {
-    m.peerDependencies = { "@deepseek-ai/dsh-skill-filesystem": "^0.2.0-rc.2" };
+    m.peerDependencies = { "@deepseek-ai/dsh-skill-filesystem": REAL_PEER_RANGE };
   });
   const problems = runGuard(dir);
   if (problems.length > 0) throw new Error(`还原后仍失败：\n      ${problems.join("\n      ")}`);
