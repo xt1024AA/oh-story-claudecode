@@ -51,17 +51,17 @@ echo "  OK JSON/Node syntax"
 # .agents/skills is a relative symlink to skills/ (the agentskills.io path Codex scans), so
 # there is no second skill copy. Must be a valid relative symlink: an invalid/absolute one
 # (openai/codex#11314) or a Windows no-symlinks text stub silently breaks discovery.
-DISCOVERY_ROOT=".agents/skills"
 if [ -L ".agents/skills" ]; then
   target="$(readlink .agents/skills)"
   [ "$target" = "../skills" ] || fail ".agents/skills symlink target must be relative '../skills', got '$target'"
+  DISCOVERY_ROOT=".agents/skills"
 elif [ -f ".agents/skills" ] && [ "$(tr -d '\r\n' < .agents/skills)" = "../skills" ]; then
-  # Windows 检出未启用 core.symlinks 时，git 把符号链接落成内容为 "../skills" 的文本桩，
-  # 无法按目录遍历。这不是坏配置，是平台表示能力差异：改为直接校验它指向的 skills/，
-  # 发现路径本身（相对 symlink 目标）仍由 CI 在 POSIX 上校验。
-  [ -f "skills/story/SKILL.md" ] || fail ".agents/skills stub points at a missing 'skills/' directory"
+  # Windows checkout without symlink privilege: git leaves a text stub. Codex cannot scan it,
+  # so discovery is broken until the user enables `git config core.symlinks true`; verify the
+  # real skills/ tree here instead of failing the whole adapter on a checkout capability we
+  # cannot grant ourselves. POSIX CI still takes the symlink branch above.
   DISCOVERY_ROOT="skills"
-  echo "  SKIP .agents/skills discovery symlink（本机检出为文本桩，CI 校验）"
+  echo "  SKIP .agents/skills symlink (text stub on this checkout; enable git core.symlinks for Codex discovery)"
 else
   fail ".agents/skills must be a symlink (got a regular file/dir; on Windows enable git core.symlinks)"
 fi
@@ -72,7 +72,7 @@ for skill in skills/*/SKILL.md; do
   assert_file "$DISCOVERY_ROOT/$name/SKILL.md"
 done
 
-echo "  OK .agents/skills discovery symlink ($skill_count skills)"
+echo "  OK .agents/skills discovery ($DISCOVERY_ROOT, $skill_count skills)"
 
 # Custom-agent TOMLs are generated deterministically at deploy time from the Claude templates.
 node "$GENERATOR" --dest "$TMP_DIR/agents" >/dev/null
@@ -267,7 +267,7 @@ node "$REPO_ROOT/$DISCOVERY_ROOT/story-setup/scripts/generate-codex-agents.mjs" 
   --dest "$TMP_DIR/sym-agents" >/dev/null
 diff -qr "$TMP_DIR/agents" "$TMP_DIR/sym-agents" >/dev/null \
   || fail "Codex generator no-oped or drifted when invoked through symlink path"
-echo "  OK Codex generator works when invoked via symlink path"
+echo "  OK Codex generator works when invoked via $DISCOVERY_ROOT path"
 
 # The registration owns only root lookup + event routing. Runtime probing and
 # hook dispatch live in one launcher per platform instead of being copied into six JSON commands.

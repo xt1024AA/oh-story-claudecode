@@ -23,15 +23,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zenstory-ai/oh-story-claudecode/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/zenstory-ai/oh-story-claudecode?style=flat-square&color=22D3EE&logo=github&logoColor=white&label=Stars"></a>
-  <a href="https://github.com/zenstory-ai/oh-story-claudecode/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/zenstory-ai/oh-story-claudecode?style=flat-square&color=081431&label=Release"></a>
+  <a href="https://github.com/zenstory-ai/oh-story/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/zenstory-ai/oh-story?style=flat-square&color=22D3EE&logo=github&logoColor=white&label=Stars"></a>
+  <a href="https://github.com/zenstory-ai/oh-story/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/zenstory-ai/oh-story?style=flat-square&color=081431&label=Release"></a>
   <img alt="Skills 14" src="https://img.shields.io/badge/Skills-14-081431?style=flat-square">
   <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-1F6FEB?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="https://t.me/ohstoryclaudecode"><img alt="Telegram Group" src="https://img.shields.io/badge/Telegram%20Group-26A5E4?style=for-the-badge&logo=telegram&logoColor=white"></a>
-  <a href="https://github.com/zenstory-ai/oh-story-claudecode/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://github.com/zenstory-ai/oh-story/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
 ## What it is
@@ -39,7 +38,7 @@
 Oh Story covers the full web-fiction workflow for both serials and short stories: **chart scanning → bestseller deconstruction → outlining and drafting → de-AI editing → cover art**. It installs as 14 skills inside the coding agent you already use and runs directly on that agent's model.
 
 - **Files as memory** — settings, outlines, chapters, and continuity tracking live in separate directories, with `追踪/_tracking-state.json` as the single source of truth that generates the continuity card, foreshadowing ledger, character snapshots, and author-truth / reader-known timelines; after context compaction or a new session, writing picks right back up from disk.
-- **7 specialist roles and read/write gates** — dedicated subagents handle outlining, drafting, continuity checks, character design, research, manuscript search, and chapter extraction; **36 five-part genre packs** (22 long-form + 14 short-form) load by writing stage, and benchmark deconstruction outputs auto-recall into outlining and drafting; long-form gates hard-block drafting when a chapter outline (single-chapter or range) or tracking state is missing/corrupt while flagging uncommitted prior chapters as soft pre-write advisories, and post-write checks catch cut-off endings, leaked outline jargon, and stock AI phrasing (see [Architecture & project layout](docs/architecture_EN.md) and [Knowledge base](docs/knowledge-base_EN.md)).
+- **7 specialist roles and read/write gates** — dedicated subagents handle outlining, drafting, continuity checks, character design, research, manuscript search, and chapter extraction; **62 five-part genre packs** (38 long-form + 24 short-form) load by writing stage, and benchmark deconstruction outputs auto-recall into outlining and drafting; long-form gates hard-block drafting when a chapter outline (single-chapter or range) or tracking state is missing/corrupt while flagging uncommitted prior chapters as soft pre-write advisories, and post-write checks catch cut-off endings, leaked outline jargon, and stock AI phrasing (see [Architecture & project layout](docs/architecture_EN.md) and [Knowledge base](docs/knowledge-base_EN.md)).
 - **Zero-dependency Node.js 18+ runtime across 7 coding agents** — Claude Code · Codex CLI · Google Antigravity · OpenCode · ZCode · OpenClaw · Reasonix; core checks and five-agent hooks run on zero-dependency Node.js 18+ (Python 3 is optional, needed only for long-form character relation PNG charts); `/story-setup` deploys native subagents and hooks where supported, while any file-capable Web AI or agent environment can run the skills directly.
 - **Built for major Chinese fiction platforms** — Qidian (起点中文网), Fanqie (番茄小说), Jinjiang (晋江文学城), Qimao (七猫小说), and Ciweimao (刺猬猫) for serials; Zhihu Yanyan (知乎盐言故事), Fanqie Short-form, Qimao Short-form, Heiyan, and Dianzhong for short stories.
 
@@ -50,7 +49,7 @@ Start by **scanning charts** for trending premises, character archetypes, and op
 ## Installation
 
 ```bash
-npx skills add zenstory-ai/oh-story-claudecode -y -g
+npx skills add zenstory-ai/oh-story -y -g
 ```
 
 `-g` installs globally across directories; omit `-g` to install into the current directory only. **To update, run the same command again.**
@@ -58,12 +57,12 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 You can also ask your coding agent directly (works in any tool that imports GitHub repos or skills, such as WorkBuddy; see this [community walkthrough](https://zhuanlan.zhihu.com/p/2087452622655592204) in Chinese):
 
 ```
-Install this skill https://github.com/zenstory-ai/oh-story-claudecode
+Install this skill https://github.com/zenstory-ai/oh-story
 ```
 
 Once installed, run `/story-setup` in your writing project root (`$story-setup` in Codex) to deploy the hooks, subagents, and references supported by your tool, **then start a fresh session**. You can also find the skills on [ClawHub](https://clawhub.ai/); published packages are listed in the [ClawHub inventory](.clawhub/publish.json).
 
-> Per-agent deployment details, known limits, and install troubleshooting (Windows `ENOENT`, Antigravity `agy -p`, leftover directories) are in **[Agent deployment and troubleshooting](docs/hosts_EN.md)**. Release history is in [CHANGELOG.md](CHANGELOG.md) and [Releases](https://github.com/zenstory-ai/oh-story-claudecode/releases); existing projects can follow the [upgrade guide](skills/story-setup/UPGRADING.md) (Chinese).
+> Per-agent deployment details, known limits, and install troubleshooting (Windows `ENOENT`, Antigravity `agy -p`, leftover directories) are in **[Agent deployment and troubleshooting](docs/hosts_EN.md)**. Release history is in [CHANGELOG.md](CHANGELOG.md) and [Releases](https://github.com/zenstory-ai/oh-story/releases); existing projects can follow the [upgrade guide](skills/story-setup/UPGRADING.md) (Chinese).
 
 ## See what it produces
 
@@ -264,8 +263,8 @@ flowchart LR
 |:------|:--------|:------------|
 | `story-setup` | `/story-setup` `$story-setup` | Environment setup — configures Claude/Antigravity/OpenCode/Codex/ZCode/OpenClaw/Reasonix or generic projects (merges safely with existing config) |
 | `story` | `/story` `$story` `/story dashboard` | Toolbox router — dispatches plain-language requests, manages writing preferences, and opens the local workbench |
-| `story-long-write` | `/story-long-write` | Long-form writing — 22 stage-sliced genre packs, outlining, benchmark auto-recall, chapter drafting, and author-preference management |
-| `story-short-write` | `/story-short-write` | Short-form writing — 14 stage-sliced genre packs, emotional arcs & twists, benchmark auto-recall, polished drafting, and author-preference management |
+| `story-long-write` | `/story-long-write` | Long-form writing — 38 stage-sliced genre packs, outlining, benchmark auto-recall, chapter drafting, and author-preference management |
+| `story-short-write` | `/story-short-write` | Short-form writing — 24 stage-sliced genre packs, emotional arcs & twists, benchmark auto-recall, polished drafting, and author-preference management |
 | `story-deslop` | `/story-deslop` | De-AI editing — lints stock AI patterns and rewrites passages in context |
 
 **Optional specialist tools**: deconstruct benchmark books, scan platform charts, import old drafts, run multi-angle reviews, prep book-launch metadata, or generate covers.
@@ -327,7 +326,7 @@ Oh Story is part of [ZenStory AI](https://zenstory.ai) — open-source tools for
 
 | Project | What it does |
 | --- | --- |
-| [oh-story-claudecode](https://github.com/zenstory-ai/oh-story-claudecode) | Web-fiction skill pack: chart scanning, deconstruction, outlining, long/short drafting, continuity tracking, de-AI-flavor polish, and covers (this repo) |
+| [oh-story](https://github.com/zenstory-ai/oh-story) | Web-fiction skill pack: chart scanning, deconstruction, outlining, long/short drafting, continuity tracking, de-AI-flavor polish, and covers (this repo) |
 | [drama-skills](https://github.com/zenstory-ai/drama-skills) | AI short-drama & motion-comic skill suite: source/benchmark breakdown, scripts, visual settings, storyboards, image/video prompts, confirmed production, and final cuts |
 | [novel-to-game](https://github.com/zenstory-ai/novel-to-game) | Novel-to-game skill pack: source analysis, gameplay & art design, builds, and blind-playtest QA for web games, interactive films, and WeChat/Douyin/TapTap mini-games |
 | [video-recap-skills](https://github.com/zenstory-ai/video-recap-skills) | AI video-recap skill pack: auto shot-cutting, visual narration scripting, voiceover/mix with burned-in subtitles, and editable JianYing / CapCut draft export |

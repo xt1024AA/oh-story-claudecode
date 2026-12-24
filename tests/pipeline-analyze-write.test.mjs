@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -559,16 +559,17 @@ function makeLongFixture(tmpDir, { sameGenre = true, legacy = false, oldNames = 
   writeFile(
     path.join(book, '设定', '题材定位.md'),
     '# 题材定位\n' +
-      `- 题材类型：${sameGenre ? '历史架空权谋' : '青春甜宠文娱'}\n` +
+      `- 题材类型：${sameGenre ? '历史架空权谋' : '青春校园甜宠'}\n` +
+      `- 题材参考包：${sameGenre ? '历史架空权谋' : '青春校园甜宠'}\n` +
       `- 目标读者：${sameGenre ? '男频' : '女频'}\n\n` +
       '## 核心设定\n- 一句话梗概：新任盐课小吏借查盐账步步反杀。\n\n' +
       '## 后面才揭开或用上的东西\n' +
       '- 头号宿敌：江南总督幕后大员，最早第3卷\n' +
       '- 最终真相或身世：先父冤案密诏，最早第4卷\n\n' +
       '## 对标登记\n- 主对标书：权谋铁账标杆\n- 对标书列表：\n' +
-      '| 书名 | 题材类型 | 引用强度 | 用途 |\n|---|---|---|---|\n' +
-      `| 权谋铁账标杆 | 历史架空权谋 | 主 | ${sameGenre ? '同题材节奏与文风' : '不同题材仅借结构'} |\n` +
-      '| 副标商战参考 | 官场商战职场 | 辅 | 借验账单元结构 |\n'
+      '| 书名 | 题材类型 | 引用强度 | 用途 | 文风借用 |\n|---|---|---|---|---|\n' +
+      `| 权谋铁账标杆 | 历史架空权谋 | 主 | ${sameGenre ? '同题材节奏与文风' : '不同题材仅借结构'} | ${sameGenre ? '同题材' : '仅借结构'} |\n` +
+      '| 副标商战参考 | 官场商战职场 | 辅 | 借验账单元结构 | 仅借结构 |\n'
   );
   writeFile(path.join(book, '设定', '角色', '顾清言.md'), '姓名：顾清言\n角色定位：主角\n说话风格：惜字如金\n');
   writeFile(
@@ -722,7 +723,7 @@ test('短篇跨题材隔离、第一版旧名兼容与旧 v2.1 拆文库向后�
     const rrCrossTxt = runNode(SHORT_RECALL, ['--stage', 'revise', '--project', crossProj]);
     assert.equal(rrCrossTxt.status, 0, rrCrossTxt.stderr);
     assert.doesNotMatch(rrCrossTxt.stdout, /## 文风参考数据/);
-    assert.match(rrCrossTxt.stdout, /不同题材提醒（只借结构，不借文风）/);
+    assert.match(rrCrossTxt.stdout, /只借节奏和付费比例，已跳过好句/);
 
     // 第一版旧字段名向后兼容（核心梗情绪模型/换新切口/剧情单元与剧情链/金句与高共鸣语料）
     const { proj: oldProj } = makeShortFixture(path.join(tmp, 'oldnames'), { sameGenre: true, oldNames: true });
@@ -880,18 +881,18 @@ test('长篇跨题材隔离、第一版旧名兼容与旧长篇拆文库向后�
   }
 });
 
-test('写后跨章连续性与硬伤自检注入、长篇按题材分段硬要求与短/长非阻塞段落节奏体检', async () => {
+test('写后跨章连续性与硬伤自检注入、长篇按显式约定调整段落与短/长非阻塞段落节奏体检', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pipe-rhythm-'));
   try {
     const { book } = makeLongFixture(path.join(tmp, 'fast'), { sameGenre: true, legacy: false });
     const bwpFast = runNode(LONG_WRITER, ['--project', book, '--chapter', '1']);
     assert.equal(bwpFast.status, 0, bwpFast.stderr);
-    assert.match(bwpFast.stdout, /多数段落 1–2 句、多用 20–35 字短段/);
+    assert.match(bwpFast.stdout, /多数段落 1–2 句、段均 25–33 字，多用单句成段/);
     assert.match(bwpFast.stdout, /写完必核跨章连续性与硬伤/);
     assert.match(bwpFast.stdout, /时间线天数算术对得上/);
     assert.match(bwpFast.stdout, /地域\/时代\/行业常识一致/);
 
-    // 囤货流放宽至 30–45 字
+    // 主会话选定舒展后放宽到段均 40 字
     const { book: hoardBook } = makeLongFixture(path.join(tmp, 'hoard'), { sameGenre: true, legacy: false });
     const profilePath = path.join(hoardBook, '设定', '题材定位.md');
     fs.writeFileSync(
@@ -899,12 +900,17 @@ test('写后跨章连续性与硬伤自检注入、长篇按题材分段硬要�
       fs.readFileSync(profilePath, 'utf8').replace('题材类型：历史架空权谋', '题材类型：女频末世天灾囤货'),
       'utf8'
     );
+    const before = runNode(LONG_WRITER, ['--project', hoardBook, '--chapter', '1']);
+    assert.equal(before.status, 0, before.stderr);
+    assert.doesNotMatch(before.stdout, /段均可到 40 字/);
+    fs.appendFileSync(profilePath, '\n- 段落节奏：舒展\n');
     const bwpHoard = runNode(LONG_WRITER, ['--project', hoardBook, '--chapter', '1']);
     assert.equal(bwpHoard.status, 0, bwpHoard.stderr);
-    assert.match(bwpHoard.stdout, /30–45 字/);
+    assert.match(bwpHoard.stdout, /段均可到 40 字/);
 
-    // storyctl.paragraphRhythm: 长篇重段给非阻塞行号提醒，囤货流放宽阈值
-    const storyctlMod = await import(path.join(REPO_ROOT, 'skills/story-long-write/scripts/storyctl.js'));
+    // storyctl.paragraphRhythm: 长篇重段给非阻塞行号提醒，舒展放宽阈值
+    // Windows 下绝对路径不能直接交给 ESM 动态 import（会被当成 'd:' 协议），必须转成 file:// URL。
+    const storyctlMod = await import(pathToFileURL(path.join(REPO_ROOT, 'skills/story-long-write/scripts/storyctl.js')).href);
     const heavyPara = '他推开吱呀作响的木门走进偏厅，目光掠过桌上摊开的旧账簿与半凉的粗茶，顺手把门闩扣死才慢条斯理地在太师椅上落座。';
     const heavyChapter = ['# 第 1 章 验账', ...Array.from({ length: 16 }, () => heavyPara)].join('\n');
     const rFast = storyctlMod.paragraphRhythm(heavyChapter, book);
@@ -913,7 +919,7 @@ test('写后跨章连续性与硬伤自检注入、长篇按题材分段硬要�
     assert.ok(rFast.heavy_lines.length >= 1);
     assert.match(rFast.advisory.message, /第 2、/);
 
-    // 40 字/段对常规题材触发偏厚，对囤货流放行
+    // 40 字/段对常规题材触发偏厚，对舒展节奏放行
     const midPara = '她把最后两箱压缩饼干码进冷库角落，核对完货单上剩余的发电机和柴油桶数，顺手锁死了防爆门。';
     const midChapter = ['# 第 1 章 囤货', ...Array.from({ length: 22 }, () => midPara)].join('\n');
     const rMidFast = storyctlMod.paragraphRhythm(midChapter, book);

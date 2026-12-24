@@ -67,6 +67,7 @@ test("proseNetFindings covers hard signals, quotes, apostrophes, toxic rules, co
     terminal_banner_ok: "他抬起手按在光屏上。\n【叮！任务完成，奖励已发放】",
     terminal_ascii_quote_ok: "他站起来推开门。\n他说：\"我回来了。\"",
     terminal_signoff_ok: "她推开门走进阳光里。\n（全文完）",
+    terminal_signoff_quanbenwan_ok: "她合上旧账本走出大门。\n全本完",
     terminal_signoff_dash_ok: "她推开门走进阳光里。\n-完-",
     juqing_jiedian_ok: "他深吸一口气。\n熬到必死的剧情节点过去，他就自由了。",
     toxic_quote_codename_ok: "他把烟头按进烟灰缸。\n这一战注定是「血屠」的开端，没人料到后来会那样。",
@@ -134,7 +135,7 @@ test("proseNetFindings covers hard signals, quotes, apostrophes, toxic rules, co
     "refuse_name_in_curly_quote_ok", "refuse_contraction_in_single_quote_ok",
     "refuse_contraction_in_curly_quote_ok", "refuse_quote_before_name_ok",
     "ai_selfref_era_ok", "terminal_banner_ok", "terminal_ascii_quote_ok",
-    "terminal_signoff_ok", "terminal_signoff_dash_ok", "juqing_jiedian_ok",
+    "terminal_signoff_ok", "terminal_signoff_quanbenwan_ok", "terminal_signoff_dash_ok", "juqing_jiedian_ok",
     "toxic_quote_codename_ok", "repeat_seven_ok", "repeat_astral_seven_ok",
     "parallel", "danmaku", "toxic_single_voice_ok", "toxic_single_negation_ok",
     "toxic_two_notis_ok", "toxic_single_trailer_ok", "toxic_cross_negation",
@@ -1222,6 +1223,75 @@ test("R094: proseBlankLineFindings flags >=2 consecutive blank lines and illegal
     const notice = core.proseAfterWrite(root, body)
     assert.match(notice, /短篇风格复核提醒（非阻断）/)
     assert.match(notice, /\[blank-lines\]/)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("long/short boundary: ###第N章 blanks, 题材与大纲.md dual-track, and long book without 追踪/ in detectStoryGaps", () => {
+  // 1) Multiple ###第N章 markers with surrounding blank lines (>=6 single blanks) must stay silent
+  const multiChapterShort = [
+    "导语第一句直入冲突。",
+    "",
+    "###第1章",
+    "",
+    "第一节首段推进。",
+    "",
+    "###第2章",
+    "",
+    "第二节继续推进。",
+    "",
+    "###第3章",
+    "",
+    "第三节收束落稳。",
+  ].join("\n")
+  assert.deepEqual(core.proseBlankLineFindings(multiChapterShort), [])
+
+  // 2) Short book using 题材与大纲.md (dual-track naming) must be recognized by isProsePath & proseBlockReason
+  const root = mkTmp("hook-core-long-short-")
+  try {
+    const altShort = path.join(root, "alt-short")
+    write(path.join(altShort, "题材与大纲.md"), "## 短篇核心框架\n- 题材：追妻火葬场\n")
+    const altBody = path.join(altShort, "正文.md")
+    assert.equal(core.isProsePath(altBody), true)
+    assert.match(core.proseBlockReason(root, altBody) || "", /缺少同目录 小节大纲\.md/)
+
+    // 3) Long book with 正文/ and 大纲/ but missing 追踪/ must NOT report missing 小节大纲.md
+    const longBook = path.join(root, "long-no-tracking")
+    write(path.join(longBook, "正文/第001章_开局.md"), "正文内容。\n")
+    fs.mkdirSync(path.join(longBook, "大纲"), { recursive: true })
+
+    // 4) Recall guard: long book with 追踪/伏笔.md (abnormal foreshadowing) BEFORE 正文/ exists must still report it
+    const trackingOnlyBook = path.join(root, "long-tracking-only")
+    write(
+      path.join(trackingOnlyBook, "追踪/伏笔.md"),
+      "| ID | 内容 | 埋设 | 计划回收 | 状态 |\n|---|---|---|---|---|\n| F01 | 旧印信 | 第1章 | 第5章 | 已过期 |\n"
+    )
+    const gapsOut = core.detectStoryGaps(root)
+    assert.ok(!gapsOut.includes("long-no-tracking：已有正文但缺少 小节大纲.md"), gapsOut)
+    assert.ok(gapsOut.includes("long-tracking-only：伏笔.md 中检测到过期或异常的伏笔条目"), gapsOut)
+    assert.ok(!gapsOut.includes("long-tracking-only：已有 正文/ 但缺少 大纲/"), gapsOut)
+
+    // 5) Historical recall & parity guards: 8-line/350-char trailer window + attributive 没人知道怎么 exemption
+    const tail6Lines = [
+      ...Array.from({ length: 16 }, (_, i) => `前段第${i + 1}场推进账目核对与现场交锋，双方寸步不让地把合同细节摊开核验。`),
+      "这一夜注定无人入眠。",
+      "“明天见。”她转身。",
+      "他没说话。",
+      "门轻轻合上。",
+      "走廊灯灭了。",
+      "雨落了下来。",
+    ].join("\n")
+    assert.ok(
+      core.toxicPhraseFindings(tail6Lines).some((l) => l.includes("trailer-summary")),
+      "hook 8-line/350-char trailer window must catch trailer-summary 6 short lines from end"
+    )
+    const attribSpoiler = "今晚进服务区还得交一枚没人知道怎么弄的灰雾晶芯，谁也不知道什么时候能修好。"
+    assert.equal(
+      core.toxicPhraseFindings(attribSpoiler).filter((l) => l.includes("trailer-ending")).length,
+      0,
+      "hook TOXIC_TRAILER_PATTERN must match check-ai-patterns attributive exemption (没人知道怎么 / 谁也不知道什么)"
+    )
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

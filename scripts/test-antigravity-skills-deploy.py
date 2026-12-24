@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import os
-import pathlib
 import tempfile
 import sys
 from pathlib import Path
@@ -36,16 +35,13 @@ def make_source(root: Path, known_skills: list[str]) -> Path:
 
 
 def symlinks_supported() -> bool:
-    """Windows 未开开发者模式时 os.symlink 抛 WinError 1314，fixture 建不出来就跳过。"""
-    with tempfile.TemporaryDirectory(prefix="oh-story-symlink-probe-") as probe:
-        target = pathlib.Path(probe) / "target.txt"
-        target.write_text("x", encoding="utf-8")
-        link = pathlib.Path(probe) / "link.txt"
-        try:
-            link.symlink_to(target)
-        except OSError:
-            return False
-        return link.is_symlink()
+    """Probe whether this host lets us create symlinks (Windows without privilege does not)."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="oh-story-symlink-probe-") as probe:
+            os.symlink(probe, os.path.join(probe, "link"), target_is_directory=True)
+        return True
+    except (OSError, NotImplementedError):
+        return False
 
 
 def main() -> None:
@@ -58,47 +54,46 @@ def main() -> None:
         f"stale={sorted(set(known_skills) - shipped)}"
     )
 
-    if not symlinks_supported():
-        print("SKIP: symlink fixtures unavailable (Windows without symlink privilege); POSIX CI covers them")
-        return
-
     with tempfile.TemporaryDirectory(prefix="oh-story-antigravity-skills-") as directory:
         root = Path(directory)
         source = make_source(root, known_skills)
         destination = root / "project/.agents/skills"
         write_text(destination / "story/SKILL.md", "old\n")
         write_text(destination / "user-skill/SKILL.md", "keep\n")
-        outside = write_text(root / "outside.md", "do not touch\n")
-        (destination / "story-cover").symlink_to(outside)
+        if not symlinks_supported():
+            print("  SKIP symlink fixtures (symlink privilege unavailable on this host); POSIX CI covers them")
+        else:
+            outside = write_text(root / "outside.md", "do not touch\n")
+            (destination / "story-cover").symlink_to(outside)
 
-        proc = run_deploy(source, destination, migrate_symlink=False)
-        assert proc.returncode == 0, proc.stderr
-        assert proc.stdout.strip() == "materialized", proc.stdout
-        assert not destination.is_symlink()
-        assert read_text(destination / "user-skill/SKILL.md") == "keep\n"
-        assert read_text(destination / "story/SKILL.md").endswith("new\n")
-        assert read_text(outside) == "do not touch\n"
+            proc = run_deploy(source, destination, migrate_symlink=False)
+            assert proc.returncode == 0, proc.stderr
+            assert proc.stdout.strip() == "materialized", proc.stdout
+            assert not destination.is_symlink()
+            assert read_text(destination / "user-skill/SKILL.md") == "keep\n"
+            assert read_text(destination / "story/SKILL.md").endswith("new\n")
+            assert read_text(outside) == "do not touch\n"
 
-        linked_target = root / "shared-skills"
-        write_text(linked_target / "user-skill/SKILL.md", "shared keep\n")
-        linked = root / "linked-project/.agents/skills"
-        linked.parent.mkdir(parents=True)
-        linked.symlink_to(os.path.relpath(linked_target, linked.parent), target_is_directory=True)
-        proc_reject = run_deploy(source, linked, migrate_symlink=False)
-        assert proc_reject.returncode != 0, "symlink destination must require explicit migration"
-        assert linked.is_symlink()
-        assert not (linked_target / "story").exists()
+            linked_target = root / "shared-skills"
+            write_text(linked_target / "user-skill/SKILL.md", "shared keep\n")
+            linked = root / "linked-project/.agents/skills"
+            linked.parent.mkdir(parents=True)
+            linked.symlink_to(os.path.relpath(linked_target, linked.parent), target_is_directory=True)
+            proc_reject = run_deploy(source, linked, migrate_symlink=False)
+            assert proc_reject.returncode != 0, "symlink destination must require explicit migration"
+            assert linked.is_symlink()
+            assert not (linked_target / "story").exists()
 
-        proc_migrate = run_deploy(source, linked, migrate_symlink=True)
-        assert proc_migrate.returncode == 0, proc_migrate.stderr
-        assert proc_migrate.stdout.strip() == "materialized", proc_migrate.stdout
-        assert linked.is_dir() and not linked.is_symlink()
-        assert read_text(linked / "user-skill/SKILL.md") == "shared keep\n"
-        assert not (linked_target / "story").exists(), "migration must not write through the old symlink"
+            proc_migrate = run_deploy(source, linked, migrate_symlink=True)
+            assert proc_migrate.returncode == 0, proc_migrate.stderr
+            assert proc_migrate.stdout.strip() == "materialized", proc_migrate.stdout
+            assert linked.is_dir() and not linked.is_symlink()
+            assert read_text(linked / "user-skill/SKILL.md") == "shared keep\n"
+            assert not (linked_target / "story").exists(), "migration must not write through the old symlink"
 
-        proc_noop = run_deploy(linked, linked, migrate_symlink=False)
-        assert proc_noop.returncode == 0, proc_noop.stderr
-        assert proc_noop.stdout.strip() == "same-object no-op", proc_noop.stdout
+            proc_noop = run_deploy(linked, linked, migrate_symlink=False)
+            assert proc_noop.returncode == 0, proc_noop.stderr
+            assert proc_noop.stdout.strip() == "same-object no-op", proc_noop.stdout
 
         # --flag=value CLI syntax must be accepted
         eq_dest = root / "eq-project/.agents/skills"

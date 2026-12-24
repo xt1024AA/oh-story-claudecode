@@ -73,21 +73,24 @@ printf '%s\n' 'legacy managed agent' > "$TMP_DIR/agents/story-explorer.md"
 mkdir -p "$TMP_DIR/outside-agent"
 printf '%s\n' 'outside canary' > "$TMP_DIR/outside-agent/agent.md"
 rm -rf "$TMP_DIR/agents/story-architect"
-# Windows 未开开发者模式时 ln -s 需要特权，fixture 建不出来就跳过这一段
-# （与 check-story-setup-deployment.sh 的 symlink fixture 同口径）。
 if ln -s "$TMP_DIR/outside-agent" "$TMP_DIR/agents/story-architect" 2>/dev/null; then
-node "$GENERATOR" --dest "$TMP_DIR/agents" >/dev/null
-[ "$(cat "$TMP_DIR/agents/user-agent/agent.md")" = "user-owned agent" ] \
-  || fail "generator must preserve user-owned agents"
-[ ! -e "$TMP_DIR/agents/story-explorer.md" ] \
-  || fail "generator must remove its legacy flat managed agent"
-[ ! -L "$TMP_DIR/agents/story-architect" ] \
-  || fail "generator must replace a managed agent symlink with a real directory"
-[ "$(cat "$TMP_DIR/outside-agent/agent.md")" = "outside canary" ] \
-  || fail "generator must not write through a managed agent symlink"
-else
-  echo "SKIP: managed-agent symlink fixture unavailable (symlink privilege required on Windows)"
   node "$GENERATOR" --dest "$TMP_DIR/agents" >/dev/null
+  [ "$(cat "$TMP_DIR/agents/user-agent/agent.md")" = "user-owned agent" ] \
+    || fail "generator must preserve user-owned agents"
+  [ ! -e "$TMP_DIR/agents/story-explorer.md" ] \
+    || fail "generator must remove its legacy flat managed agent"
+  [ ! -L "$TMP_DIR/agents/story-architect" ] \
+    || fail "generator must replace a managed agent symlink with a real directory"
+  [ "$(cat "$TMP_DIR/outside-agent/agent.md")" = "outside canary" ] \
+    || fail "generator must not write through a managed agent symlink"
+else
+  # Windows without symlink privilege cannot create the fixture; POSIX CI covers it.
+  echo "  SKIP managed-agent symlink fixture (symlink privilege unavailable on this host)"
+  node "$GENERATOR" --dest "$TMP_DIR/agents" >/dev/null
+  [ "$(cat "$TMP_DIR/agents/user-agent/agent.md")" = "user-owned agent" ] \
+    || fail "generator must preserve user-owned agents"
+  [ ! -e "$TMP_DIR/agents/story-explorer.md" ] \
+    || fail "generator must remove its legacy flat managed agent"
 fi
 python3 - "$TMP_DIR/agents" <<'PY'
 import re

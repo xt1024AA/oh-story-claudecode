@@ -51,18 +51,17 @@ diff -qr "$TMP_DIR/generated-first" "$GEN_DIR" >/dev/null \
   || fail "generate-opencode-assets.mjs is not idempotent"
 echo "  OK deploy-time generation is idempotent (second run is byte-identical)"
 
-# Regression guard: invoking via symlinked skill path (.agents/skills -> ../skills).
-# Windows checkouts without core.symlinks materialize .agents/skills as a 9-byte text
-# stub that cannot be traversed, so fall back to the real skills/ tree it points at.
-SYM_ROOT="$REPO_ROOT/.agents/skills"
-if [ -d "$SYM_ROOT" ]; then
-  :
-else
-  SYM_ROOT="$REPO_ROOT/skills"
-  echo "  SKIP .agents/skills symlink fixture（本机检出为文本桩，CI 校验）"
-fi
+# Regression guard: invoking via symlinked skill path (.agents/skills -> ../skills)
 # must still run main() and produce byte-identical OpenCode outputs.
-node "$SYM_ROOT/story-setup/scripts/generate-opencode-assets.mjs" \
+# Windows checkouts without symlink privilege carry a text stub instead of the link;
+# fall back to the real tree there (POSIX CI still exercises the symlinked path).
+if [ -d "$REPO_ROOT/.agents/skills/story-setup" ]; then
+  SYM_SKILLS="$REPO_ROOT/.agents/skills"
+else
+  SYM_SKILLS="$REPO_ROOT/skills"
+  echo "  SKIP symlinked-path invocation (text stub on this checkout); using skills/ directly"
+fi
+node "$SYM_SKILLS/story-setup/scripts/generate-opencode-assets.mjs" \
   --opencode-dir "$TMP_DIR/sym-opencode" >/dev/null
 diff -qr "$GEN_DIR" "$TMP_DIR/sym-opencode" >/dev/null \
   || fail "OpenCode generator no-oped or drifted when invoked through symlink path"
@@ -138,15 +137,15 @@ fs.mkdirSync(linkSrc, { recursive: true })
 fs.mkdirSync(extDir, { recursive: true })
 writeAgent(linkSrc, "a")
 fs.writeFileSync(path.join(extDir, "a.md"), "external sentinel\n")
-// Windows 未开开发者模式时 fs.symlinkSync 抛 EPERM（WinError 1314），fixture 建不出来就跳过。
-let symlinkOk = true
+let symlinkFixture = true
 try {
   fs.symlinkSync(extDir, linkDst)
 } catch (err) {
-  symlinkOk = false
-  console.log(`  SKIP symlink destination fixture unavailable on this filesystem: ${err.code || err.message}`)
+  if (!["EPERM", "EACCES", "ENOTSUP"].includes(err.code)) throw err
+  symlinkFixture = false
+  console.log("  SKIP symlink-destination rejection (symlink privilege unavailable on this host)")
 }
-if (symlinkOk) {
+if (symlinkFixture) {
   const beforeExt = snap(extDir)
   assert.throws(() => mod.main(["--source", linkSrc, "--agents-dest", linkDst]))
   assert.deepEqual(snap(extDir), beforeExt, "generator followed symlink destination")

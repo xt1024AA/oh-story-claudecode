@@ -352,16 +352,7 @@ try {
 
   const compact = { system: [] };
   await hooks.session.compaction(compact);
-  // Windows 下 path.relative 产出反斜杠，断言前把分隔符归一化（产品输出不动）。
-  const compactText = compact.system
-    .filter((part) => part.type === "text")
-    .map((part) => part.text)
-    .join("\n")
-    .replace(/\\/g, "/");
-  assert(
-    compactText.includes("Writing context: book/追踪/上下文.md"),
-    `compaction context should mention the active book, got: ${compactText}`
-  );
+  assert(compact.system.some((part) => part.type === "text" && part.text.includes("Writing context: book/追踪/上下文.md")));
 
   // session.context：主会话首轮请求注入部署状态、agents_version 过期提醒、当前书目上下文与连续性提醒；同会话后续轮次与子代理跳过。
   const currentAgentsVer = JSON.parse(
@@ -377,7 +368,7 @@ try {
   assert.equal(primaryCtx.system.length, 1);
   assert.match(primaryCtx.system[0].text, /缺少数字 agents_version/);
   assert.match(primaryCtx.system[0].text, /当前部署标记未包含 opencode/);
-  assert.match(primaryCtx.system[0].text.replace(/\\/g, "/"), /\[story context\] 当前书目：book。继续长篇写作前先读取 book\/追踪\/上下文\.md。/);
+  assert.match(primaryCtx.system[0].text, /\[story context\] 当前书目：book。继续长篇写作前先读取 book\/追踪\/上下文\.md。/);
 
   const secondTurnCtx = { sessionID: "ses_1", agent: "code", system: [] };
   await hooks.session.context(secondTurnCtx);

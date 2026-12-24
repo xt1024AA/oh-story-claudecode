@@ -397,7 +397,7 @@ describe("check-ai-patterns.js", () => {
 
     const fMeta = writeFixture("fixture-metaphor-density.md", [
       "门口的雨还没停。路灯像泡在脏水里的眼珠，光晕晃得人心里发毛。",
-      "保安室的玻璃好像蒙了一层油，谁的脸贴上去都发灰。",
+      "保安室的玻璃像是蒙了一层油，谁的脸贴上去都发灰。",
       "人群挤在台阶下，仿佛一团被水浇透的纸。",
       "周砚的声音像是老旧电梯里的报站声，卡在喉咙口。",
       "公告牌上的红字如同钉子，一颗一颗往墙上扎。",
@@ -407,7 +407,7 @@ describe("check-ai-patterns.js", () => {
     const md = runDetector(["--json", fMeta]).json().findings.filter((x) => x.type === "metaphor-density-tic");
     assert.equal(md.length, 1);
     assert.equal(md[0].severity, "advisory");
-    assert.ok(md[0].excerpt.includes("路灯像") && md[0].excerpt.includes("玻璃好像"));
+    assert.ok(md[0].excerpt.includes("路灯像") && md[0].excerpt.includes("玻璃像是"));
     assert.equal(runDetector(["--fail-on=blocking", fMeta]).status, 0);
 
     const fMetaNorm = writeFixture("fixture-metaphor-density-normal.md", [
@@ -959,7 +959,12 @@ describe("check-ai-patterns.js", () => {
     const listRes = runDetector(["--list-review-classes"]);
     assert.equal(listRes.status, 0);
     const table = listRes.json();
-    const source = fs.readFileSync(SCRIPT, "utf8");
+    const scriptDir = path.dirname(SCRIPT);
+    const source = [
+      SCRIPT,
+      path.join(scriptDir, "ai-patterns-long.js"),
+      path.join(scriptDir, "ai-patterns-short.js"),
+    ].map((p) => fs.readFileSync(p, "utf8")).join("\n");
     const emitted = new Set([...source.matchAll(/\btype: '([a-z-]+)'/g)].map((m) => m[1]));
     assert.ok(emitted.size >= 20, `too few emitted types: ${[...emitted]}`);
     const classified = new Set(Object.keys(table));
@@ -1711,7 +1716,7 @@ describe("check-ai-patterns.js", () => {
     const fStaccato = writeFixture(
       "staccato-telegraph.md",
       [
-        ...Array.from({ length: 16 }, (_, i) => `第${i + 1}步踏上石阶，冷风刮过。`),
+        ...Array.from({ length: 16 }, (_, i) => `第${i + 1}步上石阶，冷风过。`),
         ...Array.from({ length: 12 }, (_, i) => `“第${i + 1}排把东西收拾好立刻撤出去！”他喊道。`),
       ]
     );
@@ -1721,6 +1726,17 @@ describe("check-ai-patterns.js", () => {
     assert.equal(stHits.length, 1, JSON.stringify(stHits));
     assert.equal(stHits[0].severity, "advisory");
     assert.equal(stHits[0].review, "semantic");
+
+    // 11-12 char fast vertical-screen beats must NOT trigger staccato-paragraph-tic after <=10 calibration
+    const fFastBeats = writeFixture(
+      "staccato-fast-beats-ok.md",
+      Array.from({ length: 20 }, (_, i) => `第${i + 1}步踏上石阶，冷风刮过。`)
+    );
+    assert.equal(
+      runDetector(["--mode=long", "--json", fFastBeats]).json().findings.filter((f) => f.type === "staccato-paragraph-tic").length,
+      0,
+      "11-char vertical-screen short beats must stay silent"
+    );
 
     const fNormalMobile = writeFixture(
       "staccato-normal-mobile.md",
@@ -1775,11 +1791,151 @@ describe("check-ai-patterns.js", () => {
     const fShortPlasticBl = writeFixture("short-plastic-bl.md", [
       "下午测试结束，他握单杠的指节微微泛白。",
       "凑近那一刻，他喉结猛地一滚，低头吻住我后颈。",
+      "听见门外脚步声，他瞳孔骤缩，转身堵住门缝。",
+      "走廊瞬间陷入死一般的寂静。",
     ]);
     const spBlHits = runDetector(["--mode=short", "--json", fShortPlasticBl])
       .json()
       .findings.filter((f) => f.type === "short-plastic-reaction-tic");
     assert.equal(spBlHits.length, 1, JSON.stringify(spBlHits));
+
+    // 13) PR 2 corpus calibration (1,510 real docs): 女人，你 boundary, short-plastic scaling/density,
+    //     exclamation 15/k long, metaphor 好像 exclusion, quote-emphasis density gate,
+    //     formulaic-parallelism 缺/需要, short not-is/voice/parade floor, dialectic-hedging-tic, --summary
+    const fNvrenFp = writeFixture("nvren-fp-clean.md", [
+      "别人都说女人何苦为难女人，你倒好！",
+      "“你这个不要脸的女人，你胡说什么！”",
+      "“我是女人，你们该让着我！”",
+      "一个流过产的老女人，你猜你在顾总的心里占几分。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=short", "--json", fNvrenFp]).json().findings.filter((f) => f.type === "romance-cliche-tic").length,
+      0,
+      "non-paternal 女人，你 and 女人，你们 must have 0 romance-cliche-tic hits"
+    );
+    const fNvrenTp = writeFixture("nvren-tp-hit.md", [
+      "他深情款款地对我说：“女人，你是我的救赎。”",
+    ]);
+    const nvTpHits = runDetector(["--mode=short", "--json", fNvrenTp]).json().findings.filter((f) => f.type === "romance-cliche-tic");
+    assert.equal(nvTpHits.length, 1, "genuine paternal 女人，你 at quote start must trigger romance-cliche-tic");
+
+    // Sparse short-plastic-reaction-tic in ~10k short story stays silent (<0.6/k & <2*scale)
+    const sparseShortPlasticPad = "她翻开台账核对每一笔回款，窗外梧桐叶被风吹得沙沙作响，楼下早点铺飘来豆浆香味。\n".repeat(250);
+    const fShortPlasticSparse = writeFixture("short-plastic-sparse.md", [
+      sparseShortPlasticPad,
+      "严氏站在廊下，气得浑身发抖。",
+      "听见地窖两字，他瞳孔猛地一缩。",
+      "满堂顿时陷入死一般的寂静。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=short", "--json", fShortPlasticSparse]).json().findings.filter((f) => f.type === "short-plastic-reaction-tic").length,
+      0,
+      "3 sparse plastic reactions across ~10k short story must stay silent"
+    );
+
+    // Long exclamation narration 12-14/k (male hot-blooded prose) stays silent (<15/k)
+    const fExclMale13 = writeFixture("exclamation-male-13pk.md", [
+      ...Array.from({ length: 12 }, (_, i) => `第${i + 1}招刚劈开灰雾，那头紫僵便嚎叫着撞碎了院墙，周围几个队员齐刷刷倒退半步，连呼吸都卡在嗓子眼里，谁也没料到一阶竟能硬抗下来！`),
+      ...Array.from({ length: 12 }, (_, i) => `第${i + 1}段记下战利品清点与阵型轮换，他擦净刀口血迹把符纸重新折好塞进内袋，盯着远处山脊盘算下一轮撤退路线。`),
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fExclMale13]).json().findings.filter((f) => f.type === "exclamation-density-tic").length,
+      0,
+      "long-mode male narration exclamation ~11/k (<15/k) must stay silent"
+    );
+
+    // Speculative adverb 好像 must not trigger metaphor-density-tic
+    const fHaoxiang = writeFixture("metaphor-haoxiang-clean.md", [
+      "可是好像是因为我做错了事，她们好像都忘了去年的约定。",
+      "屋里好像没人，门锁好像也没坏，桌上的茶杯好像刚洗过。",
+      "他好像还没收到消息，电话好像打不通，时间好像也来不及了。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fHaoxiang]).json().findings.filter((f) => f.type === "metaphor-density-tic").length,
+      0,
+      "speculative adverb 好像 must not count toward metaphor-density-tic"
+    );
+
+    // formulaic-parallelism excludes 缺 and 需要
+    const fParClean = writeFixture("parallelism-que-xuyao.md", [
+      "家里不缺你吃，不缺你穿，你还有什么不满意的。",
+      "我不需要你为我付出，不需要你的道歉。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=short", "--json", fParClean]).json().findings.filter((f) => f.type === "formulaic-parallelism").length,
+      0,
+      "不缺…不缺… and 不需要…不需要… must be excluded from formulaic-parallelism"
+    );
+
+    // Short-mode single/pair not-is, single voice-contrast, single negation-parade stay silent
+    const fShortSingleRhet = writeFixture("short-single-rhetoric-clean.md", [
+      "他不是心软，而是怕曝光。",
+      "那不是巧合，而是设局。",
+      "她声音不大，却让满屋瞬间静了下来。",
+      "没有一句抱怨，没有一句委屈，她把钥匙放回桌面转身出门。",
+    ]);
+    const shortSingleFindings = runDetector(["--mode=short", "--json", fShortSingleRhet]).json().findings;
+    assert.equal(
+      shortSingleFindings.filter((f) => ["not-is-comparison", "voice-contrast", "negation-parade"].includes(f.type)).length,
+      0,
+      `short-mode <3 not-is and single voice/parade must stay silent: ${JSON.stringify(shortSingleFindings)}`
+    );
+
+    // quote-emphasis-tic sparse over ~10k chars (<1.5/k) stays silent
+    const fQeSparse = writeFixture("short-qe-sparse.md", [
+      sparseShortPlasticPad,
+      "他是被请来“把关”的。这段“反转”很快传开。那张“婚书”被压在底下。他的“体面”碎了。",
+      "这个“局”布了三年。那笔“彩礼”是借的。那份“协议”公证过。他口中的“真爱”跑了。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=short", "--json", fQeSparse]).json().findings.filter((f) => f.type === "quote-emphasis-tic").length,
+      0,
+      "8 quote-emphasis hits across ~10k chars (<1.5/k) must stay silent"
+    );
+
+    // dialectic-hedging-tic positive (>=2 hits of any kind) and single-hit negatives
+    const fDialecticStrong = writeFixture("dialectic-strong.md", [
+      "换言之，他根本没打算履行这份口头协议。",
+      "某种程度上，这份沉默就是他的回答。",
+    ]);
+    const dStrong = runDetector(["--mode=long", "--json", "--fail-on=review_required", fDialecticStrong]);
+    assert.equal(dStrong.status, 0, "dialectic-hedging-tic must stay advisory");
+    assert.equal(dStrong.json().findings.filter((f) => f.type === "dialectic-hedging-tic").length, 1);
+
+    const fDialecticPair2 = writeFixture("dialectic-pair2.md", [
+      "与其说他在愤怒，不如说他在掩饰心虚。",
+      "一方面她不想撕破脸，另一方面又不能任人拿捏。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fDialecticPair2]).json().findings.filter((f) => f.type === "dialectic-hedging-tic").length,
+      1,
+      "2+ dialectic pairs must trigger dialectic-hedging-tic"
+    );
+
+    const fDialecticPair1 = writeFixture("dialectic-pair1-clean.md", [
+      "与其说他在发火，不如说是在虚张声势。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fDialecticPair1]).json().findings.filter((f) => f.type === "dialectic-hedging-tic").length,
+      0,
+      "single 与其说…不如说… must stay silent"
+    );
+
+    const fDialecticStrong1 = writeFixture("dialectic-strong1-clean.md", [
+      "她把账本合上。",
+      "在某种程度上，这个家早就散了。",
+      "她起身去厨房烧水。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fDialecticStrong1]).json().findings.filter((f) => f.type === "dialectic-hedging-tic").length,
+      0,
+      "single isolated 某种程度上 in narration must stay silent"
+    );
+
+    // --summary prints one compact summary line and exits 0 even with findings
+    const rSum = runDetector(["--summary", "--mode=long", fDialecticStrong]);
+    assert.equal(rSum.status, 0, "--summary must exit 0");
+    assert.match(rSum.stdout.trim(), /^summary: total=1 blocking=0 review_required=0 advisory=1 \(dialectic-hedging-tic:1\)$/);
 
     // Single hit, quoted dialogue, or long mode must NOT emit short-plastic-reaction-tic
     const fShortPlastic1 = writeFixture("short-plastic-one.md", [
@@ -1959,4 +2115,233 @@ describe("check-ai-patterns.js", () => {
       "natural scenery water/lake descriptions and quoted dialogue must not trigger calm-simile"
     );
   });
+});
+
+test("calibration respects speculative phrases and counts each address once", () => {
+  const file = writeFixture("context.md", [
+    ...Array.from({ length: 12 }, (_, i) => `第${i + 1}次敲门，好像是楼下有人找。`),
+    "他不可否认自己曾收过那封信。",
+    "女人，你过来。",
+  ]);
+  const { findings } = runDetector(["--json", file]).json();
+  assert.deepEqual(findings.filter((f) => ["metaphor-density-tic", "dialectic-hedging-tic"].includes(f.type)), []);
+  assert.match(findings.find((f) => f.type === "romance-cliche-tic").message, /1 处/);
+});
+
+test("summary distinguishes unreadable input from a clean scan and honors explicit gates", () => {
+  const file = writeFixture("gate.md", "换言之，他已经走了。\n某种程度上，她也不想留。");
+  const missing = runDetector(["--summary", file, file + ".missing"]);
+  assert.equal(missing.status, 2);
+  assert.equal(missing.stdout, "");
+  assert.match(missing.stderr, /unable to read/);
+  assert.equal(runDetector(["--summary", "--fail-on=all", file]).status, 1);
+  assert.equal(runDetector(["--summary", "--fail-on=review_required", file]).status, 0);
+  assert.equal(runDetector(["--summary", "--json", file]).status, 2);
+});
+
+test("panel text cannot inflate romance density", () => {
+  const file = writeFixture("romance-panel.md", "她关了手机。\n【甲：小女人】【乙：香香软软】【丙：小白兔】");
+  assert.equal(runDetector(["--json", file]).json().findings.some((f) => f.type === "romance-cliche-tic"), false);
+});
+
+test("panel layout does not change exclamation, romance or dialectic findings", () => {
+  const types = new Set(["exclamation-density-tic", "romance-cliche-tic", "dialectic-hedging-tic"]);
+  const panel = ["【系统提示", "女人，你先等等！小白兔！香香软软！",
+    "不可否认的是！" + "换言之！".repeat(35), "】"];
+  for (const separator of ["", "\n", "\r\n"]) {
+    const file = writeFixture("closed-panel.md", "她关了手机。\n" + panel.join(separator) + "\n她收好了钥匙。\n");
+    const { findings } = runDetector(["--json", file]).json();
+    assert.deepEqual(findings.filter((f) => types.has(f.type)), []);
+  }
+});
+
+test("panel masking preserves following text, whitelist and structural boundaries", () => {
+  const lines = [
+    "【播报",
+    "换言之，车已经来了。",
+    "】女人，你过来。",
+    "【漏写了收尾",
+    "换言之，他已经走了。",
+    "【下一条播报：换言之，已经到了。】",
+    "【另一个未闭合的播报",
+    "## 第二节",
+    "换言之，他并未答应。",
+    "】",
+    "【仍未闭合",
+    "```text",
+    "】",
+    "```",
+    "某种程度上，他还在试探。",
+  ];
+  fs.mkdirSync(path.join(tmpDir, "panel-boundaries"));
+  const file = writeFixture("panel-boundaries/正文.md", lines.join("\n"));
+  fs.writeFileSync(path.join(path.dirname(file), ".deslop-whitelist"), "某种程度上\n");
+  const { findings } = runDetector(["--json", file]).json();
+  assert.equal(findings.find((f) => f.type === "romance-cliche-tic").line, 3);
+  const dialectic = findings.find((f) => f.type === "dialectic-hedging-tic");
+  assert.equal(dialectic.line, 5);
+  assert.match(dialectic.message, /2 处/);
+});
+
+test("explicit short mode applies short-story thresholds to standalone and renamed manuscripts", () => {
+  const lines = [
+    "他不是心软，而是怕曝光。",
+    "那不是巧合，而是有人设局。",
+    "门口站的不是她弟弟，而是她父亲。",
+  ];
+  for (const name of ["正文.md", "参赛稿.txt"]) {
+    const file = writeFixture(name, lines);
+    assert.equal(runDetector(["--mode=auto", "--fail-on=review_required", file]).status, 1);
+    assert.equal(runDetector(["--mode=short", "--fail-on=review_required", file]).status, 0);
+  }
+});
+
+test("literal brackets in separate dialogue cannot mask intervening narration", () => {
+  const file = writeFixture("literal-brackets.md", [
+    "她给孩子比划着：“这是左括号【。”",
+    "换言之，他根本没打算履行这份口头协议。",
+    "他又说：“这是右括号】。”",
+    "某种程度上，他早就想好了退路。",
+  ]);
+  const { findings } = runDetector(["--json", file]).json();
+  assert.equal(findings.find((f) => f.type === "dialectic-hedging-tic")?.line, 2);
+});
+
+test("nested panel masks the outer text only when the outer pair closes", () => {
+  for (const join of ["", "\n"]) {
+    const file = writeFixture("nested-panel.md", [
+      ["【改名提示：“小女人”角色错误，当前", "【未登记】", "】"].join(join),
+      "【漏写了收尾，换言之，正文仍须检查。【内层：换言之，已关闭。】",
+      "某种程度上，他还没想好。",
+    ]);
+    const { findings } = runDetector(["--json", file]).json();
+    assert.equal(findings.some((f) => f.type === "romance-cliche-tic"), false);
+    assert.match(findings.find((f) => f.type === "dialectic-hedging-tic").message, /2 处/);
+  }
+});
+
+test("a stray 【 cannot pair with a 】 dozens of lines later and hide the prose between", () => {
+  const filler = Array.from({ length: 45 }, (_, i) => `第${i + 1}天，她照常去码头卸货，傍晚才回家。`);
+  const file = writeFixture("stray-bracket.md", [
+    "她在本子上记下一个【。",
+    "换言之，他根本没打算还钱。",
+    ...filler,
+    "某种程度上，她早就不指望了。",
+    "账本最后一页写着】。",
+  ]);
+  const dialectic = runDetector(["--json", file]).json().findings.find((f) => f.type === "dialectic-hedging-tic");
+  assert.equal(dialectic?.line, 2);
+  assert.match(dialectic.message, /2 处/);
+
+  const letter = writeFixture("long-letter-panel.md", [
+    "【阿姐：",
+    "换言之，钱我已经还清了。",
+    ...filler.slice(0, 20),
+    "某种程度上，我也算出息了。】",
+    "她把信折好。",
+  ]);
+  assert.equal(
+    runDetector(["--json", letter]).json().findings.some((f) => f.type === "dialectic-hedging-tic"),
+    false,
+    "a 23-line letter panel stays masked"
+  );
+});
+
+test("panel masking stays linear on 200k chars with no closing bracket", () => {
+  const body = Array.from({ length: 10000 }, (_, i) => `【第${i}条记录还没写完，换言之他还在等。`).join("\n");
+  const file = writeFixture("unclosed-200k.md", body);
+  const started = Date.now();
+  const result = runDetector(["--json", file]);
+  assert.ok(Date.now() - started < 10000, "detector must finish 200k unclosed-panel input quickly");
+  assert.ok(result.json().findings.some((f) => f.type === "dialectic-hedging-tic"));
+});
+
+test("long/short profile split: 题材与大纲.md auto-mode, short headings, trailer window, and recall thresholds", () => {
+  // 1) resolveMode recognizes 题材与大纲.md alongside 设定.md / 小节大纲.md
+  const shortProjDir = path.join(tmpDir, "short-with-ticai-outline");
+  fs.mkdirSync(shortProjDir, { recursive: true });
+  fs.writeFileSync(path.join(shortProjDir, "题材与大纲.md"), "# 题材\n- 题材：追妻火葬场\n", "utf8");
+  const shortBody = path.join(shortProjDir, "正文.md");
+  fs.writeFileSync(
+    shortBody,
+    [
+      "###导语",
+      "婚礼当天他当众把离婚协议摔在我脸上。",
+      "###第1章",
+      "她走到门口停下脚步，转身看着客厅里所有亲戚，语气平静得没有一丝波澜，把那份签好字的股权转让协议一页一页摊开放在了茶几最中间的位置上，让在座每一个人都清清楚楚看见了签名栏上那一串鲜红刺眼的指印和公证处盖下的钢印章。",
+    ].join("\n"),
+    "utf8"
+  );
+  const autoShortFindings = runDetector(["--mode=auto", "--json", shortBody]).json().findings;
+  assert.ok(
+    autoShortFindings.some((f) => f.type === "long-paragraph"),
+    "正文.md paired with 题材与大纲.md must auto-resolve to short mode (100-char limit)"
+  );
+
+  // 2) Short-form trailer-ending uses short wording (no 章尾/下一章) & 8-line/350-char mobile window catches line -6
+  const mobilePad = Array.from({ length: 40 }, (_, i) => `第${i + 1}拍他拎着帆布包穿过菜场，顺手买了两斤排骨带回家。`);
+  const fTrailerWindow = writeFixture("trailer-window-8lines.md", [
+    ...mobilePad,
+    "没人知道，这场风波才刚刚开始。",
+    "她合上门。",
+    "楼道灯灭了。",
+    "风灌进窗缝。",
+    "雨点敲在铁皮上。",
+    "夜还长着。",
+  ]);
+  const longTrailer = runDetector(["--mode=long", "--json", fTrailerWindow]).json().findings.filter((f) => f.type === "trailer-ending");
+  assert.equal(longTrailer.length, 2, `8-line/350-char window must catch trailer-ending 6 short lines before end: ${JSON.stringify(longTrailer)}`);
+  const shortTrailer = runDetector(["--mode=short", "--json", fTrailerWindow]).json().findings.filter((f) => f.type === "trailer-ending");
+  const clicheMsg = shortTrailer.find((f) => f.excerpt.includes("才刚刚开始"))?.message || "";
+  assert.ok(!clicheMsg.includes("下一章"), `short trailer message must not mention 下一章: ${clicheMsg}`);
+
+  // 3) #hashtag# is NOT swallowed as structural heading while ###第1章 and bare 1-60 are structural
+  const fHashtag = writeFixture("hashtag-vs-structural.md", [
+    "###导语",
+    "###第1章",
+    "1",
+    "#总裁夫人当众撕婚书#",
+    "他不是心软，而是怕曝光。",
+    "那不是巧合，而是设局。",
+    "门口站的不是她弟弟，而是她父亲。",
+  ]);
+  const hashFindings = runDetector(["--mode=long", "--json", fHashtag]).json().findings;
+  assert.ok(hashFindings.some((f) => f.type === "not-is-comparison"));
+
+  // 4) Short ellipsis catches 6 hits & 3.5/k while long stays silent at 7 hits & 4.5/k
+  const fEllipsis = writeFixture("ellipsis-short-vs-long.md", [
+    ...Array.from({ length: 7 }, (_, i) => `第${i + 1}段她站在窗边……反复核对那张泛黄的旧收据和抽屉里压着的存折，心里把前后三年的账目全都重新算了一遍，越算越觉得不对劲，手里的圆珠笔也在纸背上划出了深深的折痕，始终拿不定主意要不要现在就把真相捅到老太太面前去说个明白。`),
+    ...Array.from({ length: 4 }, (_, i) => `第${i + 8}段屋外的雨渐渐停了，走廊上传来护士推车经过的轱辘声，她顺手把窗帘拉严实，转身把手机调成静音放进口袋里，打算等天亮以后再去银行柜台查一查流水明细。`),
+  ]);
+  assert.equal(
+    runDetector(["--mode=short", "--json", fEllipsis]).json().findings.filter((f) => f.type === "ellipsis-density-tic").length,
+    1,
+    "short mode must catch 7 narration ellipses at ~4.5/k (>=6 & >=3.5/k)"
+  );
+  assert.equal(
+    runDetector(["--mode=long", "--json", fEllipsis]).json().findings.filter((f) => f.type === "ellipsis-density-tic").length,
+    0,
+    "long mode must keep 10 & 6.0/k threshold so 7 hits at ~4.5/k stay silent"
+  );
+
+  // 5) Long em-dash review_required triggers at 8 hits & >=2.5/k (restored from #543/#584 audit)
+  const fEmDash8 = writeFixture("long-emdash-8hits.md", [
+    ...Array.from({ length: 8 }, (_, i) => `第${i + 1}步他推开铁门——里面只有一张空桌，墙上挂着发黄的旧值班表和半截生锈的挂钩，灰尘在午后的斜光里慢慢往下落，走廊尽头传来一阵拖沓的脚步声，听不出是保安还是隔壁仓库的搬运工。`),
+  ]);
+  const em8 = runDetector(["--mode=long", "--json", fEmDash8]).json().findings.filter((f) => f.type === "em-dash");
+  assert.equal(em8.length, 1);
+  assert.equal(em8[0].severity, "review_required", `long mode 8 narration em-dashes at >2.5/k must be review_required: ${JSON.stringify(em8)}`);
+
+  // 6) 微不可察 >=2 stays caught in 10k-char short stories
+  const pad10k = "她翻开台账核对每一笔回款，窗外梧桐叶被风吹得沙沙作响，楼下早点铺飘来豆浆香味。\n".repeat(250);
+  const fWeibu = writeFixture("short-weibu-2hits.md", [
+    pad10k,
+    "他眉梢微不可察地动了一下。",
+    "她指尖微不可察地顿了半秒。",
+  ]);
+  assert.equal(
+    runDetector(["--mode=short", "--json", fWeibu]).json().findings.filter((f) => f.type === "romance-cliche-tic").length,
+    1,
+    "2 微不可察 hits in a 10k short story must still trigger romance-cliche-tic"
+  );
 });

@@ -87,9 +87,9 @@ const weigh = (entry) => {
   const abs = path.join(repoRoot, rel);
   let value = null;
   if (fs.existsSync(abs)) {
-    // Windows 检出（core.autocrlf=true，本仓无 .gitattributes）工作区是 CRLF；
-    // sectionOf 的 /^(#{1,6})\s+(.*)$/ 里 `.` 不匹配 \r，标题行整体匹配失败，
-    // 所有「文件#小节」都会误报「小节找不到」。读取时就地归一化行尾。
+    // CRLF 归一到 LF：
+    // Windows 检出的 Markdown 或本机测试写出的文件带 \r\n，`split("\n")` 后标题行尾带 \r，
+    // `^(#{1,6})\s+(.*)$` 仍匹配但 `startsWith(anchor)` / 长度口径会漂移，按节读直接报「小节找不到」。
     const text = fs.readFileSync(abs, "utf8").replace(/\r\n?/g, "\n");
     if (hash < 0) value = strip(text);
     else {
