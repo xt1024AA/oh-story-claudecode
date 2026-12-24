@@ -72,8 +72,10 @@ const TAG = "[dsh-oh-story-claudecode]";
  * 0.2.9：跟上上游 v0.13.2——题材包真语料校准与核心场面展开；vendored 333 文件；执行链无需改动。
  * 0.2.10：兼容 DSH 0.3.0-rc.2（peer 范围加 `|| ^0.3.0-rc.2`，engines.node 对齐宿主 24.22.3 / 26.13.1），
  *         并跟上上游 v0.13.2 之后的 3 个提交（题材包扩容至 62 份、平静比喻腔检测）；vendored 342 文件。
+ * 0.2.11：兼容 DSH 0.3.0-rc.5（兼容基线加 `0.3.0-rc.5`，peer 范围不变即已覆盖），
+ *         并跟上上游 v0.14.0（仓库更名 oh-story、22 个提交、长短篇题材包与拆文管线重整）；vendored 355 文件。
  */
-const VERSION = "0.2.10";
+const VERSION = "0.2.11";
 
 /** 随包 skills 根目录：与 lib/ 同级。用 import.meta.url 解析，保证插件被装到别处也能读。 */
 const BUNDLED_SKILL_DIR = fileURLToPath(new URL("../skills/", import.meta.url));

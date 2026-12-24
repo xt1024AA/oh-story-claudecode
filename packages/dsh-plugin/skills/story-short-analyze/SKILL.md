@@ -2,7 +2,7 @@
 name: story-short-analyze
 version: 3.3.0
 description: "短篇网文拆文。拆解番茄短故事、知乎盐言、七猫、黑岩、点众等商业短篇的故事核、五段节奏、付费卡点、情绪爽虐、清算收尾与竖屏网感，产出拆文报告、情节节点与含实测体检表和语感切片的写作手法。触发方式：/story-short-analyze、/短篇拆文、「拆短篇」「拆这篇短文」「短篇拆文」「精细拆解短篇」「分析这篇短篇」。"
-metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudecode"}}
+metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 ---
 # story-short-analyze：短篇网文拆文
 
@@ -42,7 +42,7 @@ node scripts/measure-short-metrics.js --json 拆文库/{书名}/原文/{原文�
 
 ### Step 3：题材识别
 
-读 [references/analysis-short-genres.md](references/analysis-short-genres.md)，按「题材路由」表结合全文证据定主类型，`genre_detected` 取表内类型名，扫不到写「通用短篇」。题材只作观察参考，不套长篇卷纲或黄金三章模型。
+读 [references/analysis-short-genres.md](references/analysis-short-genres.md)，按主冲突、读者期待和结局兑现定主类型，`genre_detected` 只写表内完整类型名。证据不足写「通用短篇」。题材只作观察参考，不套长篇卷纲或黄金三章模型。
 
 ### Step 4：续跑检查与初始化
 

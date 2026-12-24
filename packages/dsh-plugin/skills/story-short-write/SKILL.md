@@ -2,19 +2,22 @@
 name: story-short-write
 version: 2.0.0
 description: "短篇网文写作。面向知乎盐言、七猫、番茄短故事、黑岩、点众等平台的商业网络短篇创作，从选题导语到成稿清算一站完成，聚焦竖屏快节奏、强情绪拉扯与高密打脸爽点。触发方式：/story-short-write、/写短篇、「帮我写一篇短篇」「写个盐言故事」。"
-metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudecode"}}
+metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 ---
 # story-short-write：网络短篇小说写作
 
-## 1. 读取规则（先读后写）
+## 1. 读取规则（按阶段按需读，先读后写）
 
-同会话跑完 Phase 1–4，默认读本文件＋题材包：用 `node {skill 根}/scripts/slice-genre-pack.js --stage plan|write` 取节（`plan` 取 **1–3 节**，`write` 取 **4–5 节**；兜底 `通用短篇.md`）。
+同会话跑完 Phase 1–4，默认读本文件＋题材包切片（`node {skill 根}/scripts/slice-genre-pack.js --stage plan|write`，`plan` 取 **1–3 节**，`write` 取 **4–5 节**）。
 
-24 流派（`references/genre-styles/`）：追妻火葬场、总裁豪门、世情打脸、职场行业反杀、宅斗宫斗、古言情缘、年代重生打脸、脑洞设定流、复仇打脸、甜宠、亲情温情救赎、娱乐圈明星、双男主、男频都市反杀、男频历史架空、男频重生校园、男频玄幻高武、校园青春暗恋、仙侠奇幻末世、末世重生求生、都市玄学奇幻、悬疑、规则民俗怪谈、通用短篇。
+24 流派（`references/genre-styles/`）：追妻火葬场、总裁豪门、世情打脸、职场行业反杀、宅斗宫斗、古言情缘、年代重生打脸、脑洞设定流、复仇打脸、甜宠、亲情温情救赎、娱乐圈明星、双男主、男频都市反杀、男频历史架空、男频重生校园、男频玄幻高武、校园青春暗恋、仙侠奇幻、末世重生求生、都市玄学奇幻、悬疑、规则民俗怪谈、通用短篇。
 
-3 份辅件**按需读**：有 `对标/`/`拆文库/`/参考书 → `references/benchmark-recall.md`；管习惯 → `references/author-memory.md`（完即停）；派助手 → `references/agent-calls.md`。
+**按阶段与条件读取**（未到阶段或未命中条件不预加载）：
+- **Phase 1–2（选题、选包、写 `设定.md` 与 `小节大纲.md`）** → [references/short-plan.md](references/short-plan.md)
+- **Phase 4（写后自检、短篇去味、脚本验收与交付）** → [references/short-delivery.md](references/short-delivery.md)
+- 有 `对标/`/`拆文库/`/参考书 → [references/benchmark-recall.md](references/benchmark-recall.md)；管习惯 → [references/author-memory.md](references/author-memory.md)（完即停）；派助手 → [references/agent-calls.md](references/agent-calls.md)。
 
-> 宿主派发：Claude `.claude/agents`（`subagent_type`）、OpenCode `.opencode/agents`（`subagent`）、Codex `.codex/agents` TOML（`agent_type`）、Antigravity `.agents/agents`（`invoke_subagent`）、ZCode 插件注册角色（`Agent`）；OpenClaw/Reasonix 或缺角色直接自写只说「这次我自己写」。`.story-deployed` 的 `agents_version` ≠ `agents_version: 47` 时照常派发，仅提示升 `/story-setup`（>47 先更仓）。有作者记忆写前跑 `node {skill 根}/scripts/author_memory_commit.js query --workspace {工作区} --book-root {项目目录} --kind prose_style --kind story_design [--genre {题材}] [--workflow 短篇]`（去味仅 `prose_style`），`lines` 作倾向，没装下的交稿原话告知。
+> 宿主派发：Claude `.claude/agents`（`subagent_type`）、OpenCode `.opencode/agents`（`subagent`）、Codex `.codex/agents` TOML（`agent_type`）、Antigravity `.agents/agents`（`invoke_subagent`）、ZCode 插件注册角色（`Agent`）；OpenClaw/Reasonix 或缺角色直接自写只说「这次我自己写」。`.story-deployed` 的 `agents_version` ≠ `agents_version: 51` 时照常派发，仅提示升 `/story-setup`（>51 先更仓）。有作者记忆写前跑 `node {skill 根}/scripts/author_memory_commit.js query --workspace {工作区} --book-root {项目目录} --kind prose_style --kind story_design [--genre {题材}] [--workflow 短篇]`（去味仅 `prose_style`），`lines` 作倾向，没装下的交稿原话告知。
 
 优先级：本次要求 ＞ `设定.md`「文风约定」「作者已定」 ＞ 作者记忆 ＞ 对标原文切片 ＞ 题材包 ＞ 本文件默认。
 
@@ -22,7 +25,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 ## 2. 网文短篇笔法与平台表
 
-**总铁律：先保开篇痛感/爽感冲劲与带刺活人口语，别为显得稳重克制把冲突写平写软。开头一两段直入冲突/钩子，按题材走四节奏**：①**打脸爽文**（35%–45% 起反击清算）；②**脑洞/甜宠**（高密吐槽/糖点，不硬造反派）；③**意难平/死人/追夫**（蓄压至 50%–55% 爆发，靠迟来崩溃或证据反转）；④**悬疑留白**（仅 `悬疑.md` / `规则民俗怪谈.md`）。禁前段纯回忆、车轱辘与强洗白；**女频反油腻雌竞**：禁爹味称呼、扯头花、乞爱，真出轨/暴力不强 HE，双洁/男二上位/无CP 首节交代。
+**总铁律：先保开篇痛感/爽感冲劲与带刺活人口语，别为显得稳重克制把冲突写平写软。开头一两段直入冲突/钩子，按卖点和已定结局选择节奏**：①**打脸爽文**（积压到能反击时启动清算）；②**脑洞/甜宠**（高密吐槽/糖点，不硬造反派）；③**意难平/死人/追夫**（先立牺牲与迟来的醒悟，再靠崩溃或证据反转兑现）；④**悬疑留白**（给足公平线索，谜底揭开后可留余味）。禁前段纯回忆、车轱辘与强洗白；**女频反油腻雌竞**：禁爹味称呼、扯头花、乞爱，真出轨/暴力不强 HE，双洁/男二上位/无CP 首节交代。
 
 1. **人称视角**：默认第一人称「我」（幻想/仙侠或指定可换第三人称）。情绪直写、自然吐槽，剧透句极少用。**严禁第一人称正文半途打标签硬切反派视角**（反派崩盘须由主角在场亲见或借故事内自然渠道传来，不缺席高潮）；番外另算。
 2. **短段呼吸与少账单**：动作台词分行，狠话独行，**爆点用短句切，铺场景、算明细或对质细节留 40–65 字完整段，别硬掰碎**（单 `\n` 禁 Markdown）；非商战只留关键证物与 1–2 个筹码；前 30% 写足真委屈与自然 `？`/`……`，忌开篇像冷冰冰取证机器。
@@ -45,118 +48,17 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 ---
 
-## 3. Phase 1–2：定卖点与轻量规划
+## 3. 阶段执行
 
-### Phase 1：定核心钩子、平台与流派
-
-上下 3 层（含 `扫榜/` 及 `扫榜/{YYYYMMDD}/` 最新日期目录）有最新 `短篇扫榜结论.md` 先读「选题匹配」首推；过复扫日期提示过期。
-
-一句话问清核心矛盾/脑洞、平台（盐言/七猫/番茄/黑岩/小程序/未定）与情绪；明确则选流派进 Phase 2，模糊按下表定：
-
-| 情绪类型 | 适合场景 | 常见流派 |
-|---|---|---|
-| 意难平 | 虐恋、遗憾、错过 | 追妻火葬场 / 古言情缘 / 甜宠（先虐后甜）/ 校园青春暗恋 / 亲情温情救赎 |
-| 反转震撼 | 悬疑、身份错位、反套路 | 悬疑 / 脑洞设定流 / 都市玄学奇幻 / 仙侠奇幻末世 |
-| 爽感释放 | 打脸、逆袭、反杀 | 世情打脸 / 职场行业反杀 / 复仇打脸 / 总裁豪门 / 娱乐圈明星 / 男频都市反杀 / 男频历史架空 / 男频重生校园 / 男频玄幻高武 / 年代重生打脸 / 宅斗宫斗 / 仙侠奇幻末世 / 末世重生求生 |
-| 治愈温暖 | 成长、甜宠、救赎 | 甜宠 / 双男主 / 校园青春暗恋 / 亲情温情救赎 |
-| 细思极恐 | 悬疑、规则、民俗 | 悬疑 / 规则民俗怪谈 |
-| 共鸣感动 | 现实、家庭、婚姻 | 世情打脸 / 亲情温情救赎 / 追妻火葬场 / 校园青春暗恋 |
-
-### Phase 2：写 `设定.md` 与 `小节大纲.md`
-
-跑 `slice-genre-pack.js --stage plan --genre {题材}` 取 **1–3 节**（有对标按 `benchmark-recall.md` 跑 `recall_short_benchmark.js --stage plan`，沿用八成经典套路、换两成新点，借用剧情段前先核对剧情、人物、场合是否合拍再改写），定好卖点、导语与付费点；起名避开常见 AI 套名（如陆砚深/林晚/顾沉舟等，作者指定除外）。**导入的书**：`设定.md` 有「已写部分的写法」（旧称「本书续写基线」）时只补 `[待补充]`，不改已写节。
-
-<!-- 机器按名读取：目标平台、目标字数、平台基调、一句话梗概、这篇靠什么撑住、这篇用的套路、文风约定、作者已定、构思要点（题材、反派五字段、反转类型、反转在、付费点）；小节大纲五列名与「原样出现的原话」。改名须同步检查脚本与导入模板。 -->
-
-```markdown template=短篇设定
-## 短篇核心框架
-
-### 基本信息
-- 标题（暂定）：{}
-- 目标字数：{未定写 9500-12000} 字
-- 目标平台：{知乎盐言 / 番茄 / 七猫 / 黑岩 / 点众 / 小程序 / 未定}
-- 平台基调：{视角、节奏、标点与标记引号、首章与付费卡点}
-- 目标情绪：{爽感释放 / 意难平 / 反转震撼 / 治愈温暖 / 细思极恐 / 共鸣感动}
-
-### 一句话梗概
-{开局爆点 + 核心拉扯 + 付费钩子 + 最终清算}
-
-### 导语草稿
-{开门见山导语初稿 150-300 字：前3句直接进事件/对白/赌注，零纯景物}
-
-### 这篇靠什么撑住
-- 整体走向：{先压后扬 / 一路上扬 / 几起几落 / 先甜后崩 / 最后急转}
-- 最后兑现什么：{明账清算、打脸结果或核心真相}
-- 前面怎么铺：{赌注、暗牌或信息差}
-
-### 人设速写
-- {主角}：{辨识度标签}；腔调：{}；底牌：{}
-- {反派}：{辨识度标签、说话特点与出场立场}
-- 关系：{核心冲突与围观/帮凶位置}
-
-### 这篇用的套路
-- {限 2–3 条；套路1}：{落在第几节、怎么打响}
-- {套路2}：{落在第几节、怎么升级翻盘}
-
-### 文风约定
-- {口语、人称或标点要求；无写「无」}
-
-### 作者已定
-- {红线、偏好或否掉方案；无写「无」}
-
-### 参考的书（有对标时）
-| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |
-|---|---|---|---|
-> 参考片段（同题材对标贴 2–3 段原文，只学断段口语节奏，禁抄剧情人名原句）
-
-## 构思要点
-- 题材：{24 流派包名或别名之一}
-- 反派：
-  - 身份：{}
-  - 动机：{}
-  - 作恶方式：{}
-  - 致命弱点：{}
-  - 报应：{}
-- 反转类型：{身份反转 / 视角反转 / 动机反转 / 时间线反转 / 信息反转 / 认知反转 / 无反转}
-- 反转在：第 {X} 节（共 {Y} 节）
-- 付费点：第 {N} 节末
-```
-
-无反派写 `- 反派：没有（{原因}）`；无传统反转写 `- 反转类型：无反转` 与 `- 反转在：不适用（{原因}）`。
-
-```markdown template=小节大纲
-| 在全篇哪一段 | 这节发生的事 | 情绪 | 节尾停在哪 | 目标字数 |
-|---|---|---|---|---|
-```
-
-- `在全篇哪一段`：`开局入局` / `免费升级` / `付费卡点` / `连环反击`（或 `反转`） / `清算收尾`。
-- `这节发生的事`：免费段（1–3 节）每节聚焦 1 场，写清冲突与局面变化及反派真实阻滞/反咬（禁凑条数与换皮送头）；重场按「苗头→初反应→加压→掀牌与二次反应」写动作意图，禁写成品句防复抄，普通/轻松过渡节豁免。
-- `节尾停在哪`：写**卡点动作或局面意图，少写整句台词原话**，留给正文现场发挥（确须逐字进正文的原话另列在大纲末 `原样出现的原话：` 下，逐行缩进）；3–4 节标 `付费点`；末节写清算画面。
-- 跑 `node {skill 根}/scripts/check-phase2-contract.js --json {短篇目录}`：硬错（exit 1）定向修 ≤2 轮，仍不过停告作者；exit 2 或未跑成禁称通过；软提醒按需核。白话报梗概、导语与付费点（不提脚本名、字段或列数），确认后**同会话进 Phase 3**。
-
----
-
-## 4. Phase 3：照切片校准语感，连续落稿
-
-**导入的书**：读「已写部分的写法」，正文从第 N+1 节接着写，不改已写节。
-
-1. **锁参数**：作者字数范围优先（单数取 95%–105%，未给取 `设定.md` 与大纲节数）。写前跑 `check-delivery-contract.js --json --check-contract --min-chars {MIN} --max-chars {MAX} --sections {N} {短篇目录}`（exit 2 调参数）。
-2. **校准语感**：每批前跑 `slice-genre-pack.js --stage write --project {短篇目录}` 读 **4–5 节**（同题材对标改跑 `recall_short_benchmark.js --stage opening|mid|climax` 配 `--no-examples`）校准节奏。
-3. **2–3 节/批写 `正文.md`**（续写重读导语与尾 400 字；**前 2 节、付费点及每批后跑 `check-delivery-contract.js --counts --json` 与 `recall_short_benchmark.js --stage state-check`**，盯 `avg_chars ≤26`、付费累计 ≤`目标×0.44` 及人名/金额/时间自洽）：导语直续第 1 节（禁复述）→ 第 2 节至付费点阶梯加压 → 付费后马上兑现 → 末段清算或首尾呼应。
-4. **红线**：叙述/对话/心理禁 `第X章`/`上一章`/`本章`/`前文`/`后文`/`伏笔`/`细纲`/`读者`（仅标题与节标记可用）；欠字扩现场对话，超字压重复解释。
-
-## 字数统计
-
-整篇、逐节与导语字数以 `check-delivery-contract.js --counts [--json] {短篇目录}` 为准。
-
----
-
-## 5. Phase 4：快检、短篇去味与交付
-
-1. **写后自检（必核 3 项）**：有对标跑 `recall_short_benchmark.js --stage revise --project {短篇目录}` 核数据与避坑；自查导语兑现并核 3 项（可派 `consistency-checker`）：① 跨节伏笔、时间线天数与道具账目闭环（**高潮掀牌要用的外援、实证或反杀底牌须在中段提前落地具体准备动作，绝不临场空降，亮证前别让反派无端先慌**）；② 人物在场、视角与口供一致（禁中途硬切反派视角、不在场不凭空知情）；③ 地域、时代与行业常识不穿帮（不熟专业写日常博弈，禁硬编）。
-2. **短篇去味**：只砍①公文/长段说教腔②鸡汤与电影旁白抒情尾③没用的材质穿搭环境摆设与油腻氛围词④纯动作碎句与复述⑤工程词。**放行**直写情绪反应（`脸色一变/心口一沉`）、剧透、围观、吐槽与自然 `！`/`？`。`.deslop-whitelist`（一行一句，上行 `# 来源：…`）**只记作者明确写法，禁自行放行**。
-3. **短篇模式验收**（脚本位于 `{skill 根}/scripts/`）：依次跑 `node …/normalize-punctuation.js --mode=short {短篇目录}/正文.md`（盐言混用加 `--quote-mode=yan`，其余加 `--quote-mode=curly`）、`node …/check-ai-patterns.js --mode=short --check --fail-on=review_required {短篇目录}/正文.md`、`node …/check-degeneration.js --check --fail-on=blocking {短篇目录}/正文.md`、`node …/check-outline-copy.js --outline {短篇目录}/小节大纲.md {短篇目录}/正文.md`（须原样呼应的句子记大纲末 `原样出现的原话：`，逐行缩进）与 `node …/check-delivery-contract.js --json --min-chars {MIN} --max-chars {MAX} --sections {N} {短篇目录}`。硬错（exit 1）最多修 2 轮，仍不过停告作者；exit 2 或未跑成不得声称通过；正文禁留 `<!-- 自检 -->`。
-4. **白话交付**：只报字数、节数、亮点与下步，禁提脚本名与编号。
+- **Phase 1–2（定卖点与轻量规划）**：读 [references/short-plan.md](references/short-plan.md)，完成选流派、`设定.md`、`小节大纲.md` 与 Phase 2 契约验收；确认后**同会话进 Phase 3**。
+- **Phase 3（照切片校准语感，连续落稿）**：
+  - **导入的书**：读「已写部分的写法」，正文从第 N+1 节接着写，不改已写节。
+  1. **锁参数**：作者字数范围优先（单数取 95%–105%，未给取 `设定.md` 与大纲节数）。写前跑 `check-delivery-contract.js --json --check-contract --min-chars {MIN} --max-chars {MAX} --sections {N} {短篇目录}`（exit 2 调参数）。
+  2. **校准语感**：每批前跑 `slice-genre-pack.js --stage write --project {短篇目录}` 读 **4–5 节**校准节奏。登记同题材并成功召回原文时，切包加 `--no-examples` 免重复。缺失或非法题材须重选后再写。
+  3. **2–3 节/批写 `正文.md`**（续写重读导语与尾 400 字；**前 2 节、付费点及每批后跑 `check-delivery-contract.js --counts --json` 与 `recall_short_benchmark.js --stage state-check`**，盯 `avg_chars ≤26`、付费累计 ≤`目标×0.44` 及人名/金额/时间自洽）：导语直续第 1 节（禁复述）→ 第 2 节至付费点阶梯加压 → 付费后马上兑现 → 末段清算或首尾呼应。
+  4. **红线**：叙述/对话/心理禁 `第X章`/`上一章`/`本章`/`前文`/`后文`/`伏笔`/`细纲`/`读者`（仅标题与节标记可用）；欠字扩现场对话，超字压重复解释。
+  5. **字数统计**：整篇、逐节与导语字数以 `check-delivery-contract.js --counts [--json] {短篇目录}` 为准。
+- **Phase 4（快检、短篇去味与交付）**：正文落完后读 [references/short-delivery.md](references/short-delivery.md) 完成写后自检、去味与脚本验收。
 
 ## 流程衔接
 

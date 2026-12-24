@@ -3,7 +3,7 @@
 把 [oh-story-claudecode](https://github.com/zenstory-ai/oh-story-claudecode) 的网文写作能力搬进
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的插件。
 
-> **当前状态：v0.2.10** —— 14 个 skill 随包交付（vendored + parity 校验，#7）；写作闭环核心的确定性
+> **当前状态：v0.2.11** —— 14 个 skill 随包交付（vendored + parity 校验，#7）；写作闭环核心的确定性
 > 脚本封装为 8 个 `oh_story_*` 工具（#8）；本机装机的两种 spec、真实业务结果与边界补测见
 > [`docs/verification/2026-10-05-machine-smoke.md`](docs/verification/2026-10-05-machine-smoke.md)。
 >
@@ -15,6 +15,17 @@
 > `ctx.approval.request(req)`、`session.header.cwd`、`skill-filesystem` 的 `bundledSkillDir` 配置均照旧兼容，
 > 8 个工具的执行链无需改动。上游增量收进**题材包扩容到 62 份（38 长篇 + 24 短篇）**、补齐平静比喻腔检测与
 > README 改写；随包 skills 重新同步为 **342 个文件逐字节相同**。
+>
+> **v0.2.11 兼容 DSH `0.3.0-rc.5`，并跟上上游 v0.14.0**：`peerDependencies` 仍是
+> `^0.2.0-rc.2 || ^0.3.0-rc.2`（0.3.0 整条预发布线都在范围内，未改），兼容基线 `SUPPORTED_RUNTIMES`
+> 增加 `0.3.0-rc.5`；宿主 `evaluatePluginCompatibility` 对 0.3.0-rc.5 判定 compatible。
+> 0.3.0-rc.3 到 rc.5 没有新的升级指南条目（指南最高一节仍是 v0.3.0-rc.2），`ctx.tools.register`、
+> `ctx.approval.request`、`session.header.cwd`、`skill-filesystem` 的 `bundledSkillDir` 契约照旧，
+> 8 个工具的执行链无需改动。上游 v0.14.0（2026-12-21，仓库更名为 `zenstory-ai/oh-story`，skill 与
+> ClawHub 名不变）累计 22 个提交：题材包 v2（按长度拆分长篇 38 份 / 短篇 24 份并做语料清洗）、去味
+> 检测器拆出 `ai-patterns-long.js` / `ai-patterns-short.js` 并新增 `--mode=auto|long|short`、拆文与
+> review/deslop 流程重整、dashboard 改版；白名单同步 291 个文件（24 新增 / 10 删除 / 255 修改 / 2 改名），
+> 随包 skills 重新同步为 **355 个文件逐字节相同**。
 >
 > **v0.2.9 跟上上游 v0.13.2「题材包真语料校准、核心场面展开与多端部署减重」**（tag `v0.13.2`
 > = `e0b7f2d`，`agents_version: 47` / `setup_skill_version: 1.3.15`）：随包 skills 重新同步为
@@ -129,7 +140,7 @@ packages/dsh-plugin/
 
 | 项 | 要求 | 说明 |
 | --- | --- | --- |
-| DSH | `^0.2.0-rc.2 || ^0.3.0-rc.2`（`0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5`、`0.2.2-rc.5` 为历史实测基线，`0.3.0-rc.2` 为新增基线，按宿主源码与清单守卫核对） | 唯一被强制的依赖是 `peerDependencies` 里的 `@deepseek-ai/dsh-skill-filesystem`（宿主提供，本包不装）；范围必须覆盖你实际在用的运行时，详见上一节 |
+| DSH | `^0.2.0-rc.2 || ^0.3.0-rc.2`（`0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5`、`0.2.2-rc.5` 为历史实测基线，`0.3.0-rc.2`（v0.2.10）与 `0.3.0-rc.5`（v0.2.11）为新增基线，按宿主源码与清单守卫核对） | 唯一被强制的依赖是 `peerDependencies` 里的 `@deepseek-ai/dsh-skill-filesystem`（宿主提供，本包不装）；范围必须覆盖你实际在用的运行时，详见上一节 |
 | Node | `^24.22.3 || >=26.13.1`（`engines.node`，对齐 DSH 0.3 的 Node 要求） | **全部随包脚本**（storyctl / 三个检测器 / wordcount_core）都是 Node 脚本；PATH 里没有 `node` 时回退**宿主内置 Node**（Electron-as-node） |
 | Python | 可选 | v0.11.0 起插件不再依赖 Python；`oh_story_env` 仍会探测 `python3 → python → py -3`（跳过 Microsoft Store 占位程序）供旧项目排障 |
 | OS | 实测 Windows；脚本本身跨平台 | `dsh plugin` 是 pnpm 转发（随 DSH 自带） |
@@ -186,7 +197,7 @@ Done in 365ms using pnpm v11.7.0
 ```powershell
 cd <本目录>
 npm pack --pack-destination <输出目录>
-dsh plugin --profile <profile> add "<输出目录>\dsh-oh-story-claudecode-0.2.10.tgz"
+dsh plugin --profile <profile> add "<输出目录>\dsh-oh-story-claudecode-0.2.11.tgz"
 ```
 
 实测输出（`npm pack`，2026-10-18 v0.2.2）：
@@ -267,7 +278,7 @@ dsh <profile> '调 oh_story_chapter_check，参数 project="<书目录>"、chapt
 | `node scripts/check-manifest.mjs` | **清单与 DSH 兼容性**（v0.2.2 新增）：peer 是范围且覆盖 `SUPPORTED_RUNTIMES` 每个基线、拒绝 `engines.dsh`、`VERSION`/包名/patch 行 id 三处一致、`exports`+`files` 覆盖 locale 与 icon、icon ≤256 KiB、14 个 skill 的 frontmatter 满足宿主硬要求 | `[check-manifest] 全部通过。` |
 | `node scripts/test-manifest-guard.mjs` | 上面那个守卫的**变异回归**：把 0.2.1 事故等 13 种复现形态逐个造出来断言变红，再还原复绿（fail-closed 语法、包目录不存在也判红） | `清单守卫回归：14 项，0 项失败。` |
 | `node scripts/test-tools.mjs` | 35 项：A 组装配通路 + 真实业务结果（demo 书/正文）；B 组全部错误路径（Python/Node 不可用、脚本缺失、审批拒绝/不可用、事务过期…）；信封形状逐项校验 | `工具面测试：35 项，0 项失败。` |
-| `node scripts/check-parity.mjs` | `skills/` 副本与仓库根 `skills/` 逐字节一致（绿 / 人为注入即红 / 还原复绿） | `[check-parity] 一致：342 个文件逐字节相同。` |
+| `node scripts/check-parity.mjs` | `skills/` 副本与仓库根 `skills/` 逐字节一致（绿 / 人为注入即红 / 还原复绿） | `[check-parity] 一致：355 个文件逐字节相同。` |
 | `npx --yes -p typescript@5 tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext examples/types/consumer.ts` | `lib/index.d.ts` 的类型声明可用（编译期契约检查，不运行） | 退出码 0（反例见「类型声明」一节） |
 | `node scripts/sync-skills.mjs` | 从根 `skills/` 同步 vendored 副本（`--check` 只读） | — |
 
@@ -277,7 +288,7 @@ npm script 别名，`npm test` 一次跑前四项；前提是 PATH 里有 `pnpm`
 仓库级守卫（根目录，环境见仓库 `AGENTS.md`）：`python scripts/lint-repo.py`（static / contracts / shared /
 numbering 四合一，v0.11.0 起替代 7 条旧脚本）、`node scripts/check-doc-budget.mjs`、
 `python scripts/check-plugin-packaging.py`、`bash scripts/check-story-setup-deployment.sh`——本子包对它们零影响
-（#10 逐个扫描面取证），上述四类在 v0.2.10 收尾时全绿。
+（#10 逐个扫描面取证），上述四类在 v0.2.11 收尾时全绿。
 
 ## 类型声明
 
@@ -327,7 +338,7 @@ npx --yes -p typescript@5 tsc --noEmit --strict --target es2022 `
   `examples/` 与 `docs/` 只在本仓提供（它们依赖仓库里的 `demo/` 样书与相对链接，进了 tgz 也用不上）。
 - 本 README 里指向 `../../docs/...`、`../../.agents/notes/...` 的链接**只在仓库内有效**。
 - 文档里的版本号、文件数、shasum 都是**实测值**，随代码变化；换代码后请重新 `npm pack` 并更新。
-- 安装/卸载、工具调用、边界行为的实测环境：DSH `0.2.0-rc.2`（#9/#11 装机）、`0.2.1-rc.2`（v0.2.2 兼容性取证）、`0.2.1-rc.5`（v0.2.3 同步复验）；`0.3.0-rc.2`（v0.2.10）按宿主源码契约核对并通过清单守卫与 35 项工具测试，实际装载需重启 DSH 后由 `oh_story_probe` 确认 ·
+- 安装/卸载、工具调用、边界行为的实测环境：DSH `0.2.0-rc.2`（#9/#11 装机）、`0.2.1-rc.2`（v0.2.2 兼容性取证）、`0.2.1-rc.5`（v0.2.3 同步复验）；`0.3.0-rc.2`（v0.2.10）、`0.3.0-rc.5`（v0.2.11）按宿主源码契约核对并通过清单守卫与 35 项工具测试，实际装载需重启 DSH 后由 `oh_story_probe` 确认 ·
   Node `v24.20.0` / `v24.21.0` · Python `3.14.7`（Windows）。
 
 ## 依据
