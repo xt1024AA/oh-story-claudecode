@@ -55,7 +55,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "e07808520ab3f97ccc7e6b9926e637b07f822cba2861cf731fae595d0e116174",
+      "packageDigest": "b8a3fb97129355d4c6e57d37356e7e17307d65ea8678520abaf3602cf04a11c6",
       "path": "skills/story",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -85,7 +85,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.0.89"
+      "version": "1.0.90"
     },
     {
       "catalogMigration": true,
@@ -278,7 +278,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "f1aa37ef0f5a87e8b32a0fc7bb79f0e873c4084c29a8dd4a41b064feba8fc296",
+      "packageDigest": "bb1beeec813d645b95a6695a184282c237479f8795d7ed15bf0137255f95cf56",
       "path": "skills/story-long-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -297,7 +297,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.45"
+      "version": "1.2.49"
     },
     {
       "catalogMigration": true,
@@ -348,7 +348,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "8de99c3c80fe2c34a639f51e8e49ded3bcf6765801888d11c8d6a99830da49f8",
+      "packageDigest": "15d5f305840c53eb101d3fc9e844edc610de600f713253811907ddd47d445b92",
       "path": "skills/story-setup",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -367,7 +367,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.49"
+      "version": "1.2.53"
     },
     {
       "catalogMigration": true,
@@ -452,7 +452,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "70c3043bfc0fa4a3bb752a98e284ea3688ce858eeb39a6463ec894b7976cf17d",
+      "packageDigest": "f27814b0a08d0b0d1bd9d36d269b7865f5da8d94058cb80bbe64d9d61523ae9a",
       "path": "skills/story-short-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -471,7 +471,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.47"
+      "version": "1.2.63"
     },
     {
       "categories": [
