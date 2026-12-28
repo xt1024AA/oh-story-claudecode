@@ -3,7 +3,7 @@
 把 [oh-story-claudecode](https://github.com/zenstory-ai/oh-story-claudecode) 的网文写作能力搬进
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的插件。
 
-> **当前状态：v0.2.11** —— 14 个 skill 随包交付（vendored + parity 校验，#7）；写作闭环核心的确定性
+> **当前状态：v0.2.12** —— 14 个 skill 随包交付（vendored + parity 校验，#7）；写作闭环核心的确定性
 > 脚本封装为 8 个 `oh_story_*` 工具（#8）；本机装机的两种 spec、真实业务结果与边界补测见
 > [`docs/verification/2026-10-05-machine-smoke.md`](docs/verification/2026-10-05-machine-smoke.md)。
 >
@@ -26,6 +26,17 @@
 > 检测器拆出 `ai-patterns-long.js` / `ai-patterns-short.js` 并新增 `--mode=auto|long|short`、拆文与
 > review/deslop 流程重整、dashboard 改版；白名单同步 291 个文件（24 新增 / 10 删除 / 255 修改 / 2 改名），
 > 随包 skills 重新同步为 **355 个文件逐字节相同**。
+>
+> **v0.2.12 兼容 DSH `0.4.0-rc.1`，并跟上上游 21 个提交（题材包 v2.1 实证升级 + Dashboard 草稿/编码修复）**：
+> `peerDependencies` 范围扩为 `^0.2.0-rc.2 || ^0.3.0-rc.2 || ^0.4.0-rc.1`（原来的 `^0.3.0-rc.2` 只覆盖到
+> `<0.4.0-0`，DSH 一升到 0.4 整包会被兼容性闸门跳过），兼容基线 `SUPPORTED_RUNTIMES` 增加 `0.4.0-rc.1`；
+> 宿主 `evaluatePluginCompatibility` 对 0.4.0-rc.1 判定 compatible（0.4.0 也在新范围内）。0.3.0-rc.3 到
+> 0.4.0-rc.1 的升级指南条目已逐条核对：`ctx.tools.register`、`ctx.approval.request`、`session.header.cwd`、
+> `skill-filesystem` 的 `bundledSkillDir` 契约照旧（本插件不涉及关联服务键、监听器选项、subagent 导出等
+> 改动），8 个工具的执行链无需改动。上游 21 个提交以题材包 v2.1 实证升级为主（短篇 22 份收官、长篇
+> 首批 10 份 + 第二批 10 份 + 旗舰 4 份 + L36 样板），另有 Dashboard 修复：非 UTF-8 文稿提示检查编码、
+> 文稿大小按 UTF-8 实际字节计、手机端切稿/保存时的草稿保护；白名单同步 71 个文件（66 个 skills 文件、
+> 2 个测试文件、CHANGELOG、doc-budget.json、publish.json），随包 skills 仍为 **355 个文件逐字节相同**。
 >
 > **v0.2.9 跟上上游 v0.13.2「题材包真语料校准、核心场面展开与多端部署减重」**（tag `v0.13.2`
 > = `e0b7f2d`，`agents_version: 47` / `setup_skill_version: 1.3.15`）：随包 skills 重新同步为
@@ -140,7 +151,7 @@ packages/dsh-plugin/
 
 | 项 | 要求 | 说明 |
 | --- | --- | --- |
-| DSH | `^0.2.0-rc.2 || ^0.3.0-rc.2`（`0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5`、`0.2.2-rc.5` 为历史实测基线，`0.3.0-rc.2`（v0.2.10）与 `0.3.0-rc.5`（v0.2.11）为新增基线，按宿主源码与清单守卫核对） | 唯一被强制的依赖是 `peerDependencies` 里的 `@deepseek-ai/dsh-skill-filesystem`（宿主提供，本包不装）；范围必须覆盖你实际在用的运行时，详见上一节 |
+| DSH | `^0.2.0-rc.2 || ^0.3.0-rc.2 || ^0.4.0-rc.1`（`0.2.0-rc.2`、`0.2.1-rc.2`、`0.2.1-rc.5`、`0.2.2-rc.5` 为历史实测基线，`0.3.0-rc.2`（v0.2.10）、`0.3.0-rc.5`（v0.2.11）与 `0.4.0-rc.1`（v0.2.12）为新增基线，按宿主源码与清单守卫核对） | 唯一被强制的依赖是 `peerDependencies` 里的 `@deepseek-ai/dsh-skill-filesystem`（宿主提供，本包不装）；范围必须覆盖你实际在用的运行时，详见上一节 |
 | Node | `^24.22.3 || >=26.13.1`（`engines.node`，对齐 DSH 0.3 的 Node 要求） | **全部随包脚本**（storyctl / 三个检测器 / wordcount_core）都是 Node 脚本；PATH 里没有 `node` 时回退**宿主内置 Node**（Electron-as-node） |
 | Python | 可选 | v0.11.0 起插件不再依赖 Python；`oh_story_env` 仍会探测 `python3 → python → py -3`（跳过 Microsoft Store 占位程序）供旧项目排障 |
 | OS | 实测 Windows；脚本本身跨平台 | `dsh plugin` 是 pnpm 转发（随 DSH 自带） |
@@ -197,7 +208,7 @@ Done in 365ms using pnpm v11.7.0
 ```powershell
 cd <本目录>
 npm pack --pack-destination <输出目录>
-dsh plugin --profile <profile> add "<输出目录>\dsh-oh-story-claudecode-0.2.11.tgz"
+dsh plugin --profile <profile> add "<输出目录>\dsh-oh-story-claudecode-0.2.12.tgz"
 ```
 
 实测输出（`npm pack`，2026-10-18 v0.2.2）：
@@ -288,7 +299,7 @@ npm script 别名，`npm test` 一次跑前四项；前提是 PATH 里有 `pnpm`
 仓库级守卫（根目录，环境见仓库 `AGENTS.md`）：`python scripts/lint-repo.py`（static / contracts / shared /
 numbering 四合一，v0.11.0 起替代 7 条旧脚本）、`node scripts/check-doc-budget.mjs`、
 `python scripts/check-plugin-packaging.py`、`bash scripts/check-story-setup-deployment.sh`——本子包对它们零影响
-（#10 逐个扫描面取证），上述四类在 v0.2.11 收尾时全绿。
+（#10 逐个扫描面取证），上述四类在 v0.2.12 收尾时全绿。
 
 ## 类型声明
 
@@ -338,7 +349,7 @@ npx --yes -p typescript@5 tsc --noEmit --strict --target es2022 `
   `examples/` 与 `docs/` 只在本仓提供（它们依赖仓库里的 `demo/` 样书与相对链接，进了 tgz 也用不上）。
 - 本 README 里指向 `../../docs/...`、`../../.agents/notes/...` 的链接**只在仓库内有效**。
 - 文档里的版本号、文件数、shasum 都是**实测值**，随代码变化；换代码后请重新 `npm pack` 并更新。
-- 安装/卸载、工具调用、边界行为的实测环境：DSH `0.2.0-rc.2`（#9/#11 装机）、`0.2.1-rc.2`（v0.2.2 兼容性取证）、`0.2.1-rc.5`（v0.2.3 同步复验）；`0.3.0-rc.2`（v0.2.10）、`0.3.0-rc.5`（v0.2.11）按宿主源码契约核对并通过清单守卫与 35 项工具测试，实际装载需重启 DSH 后由 `oh_story_probe` 确认 ·
+- 安装/卸载、工具调用、边界行为的实测环境：DSH `0.2.0-rc.2`（#9/#11 装机）、`0.2.1-rc.2`（v0.2.2 兼容性取证）、`0.2.1-rc.5`（v0.2.3 同步复验）；`0.3.0-rc.2`（v0.2.10）、`0.3.0-rc.5`（v0.2.11）、`0.4.0-rc.1`（v0.2.12）按宿主源码契约核对并通过清单守卫与 35 项工具测试，实际装载需重启 DSH 后由 `oh_story_probe` 确认 ·
   Node `v24.20.0` / `v24.21.0` · Python `3.14.7`（Windows）。
 
 ## 依据
