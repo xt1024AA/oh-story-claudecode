@@ -14,9 +14,20 @@ compare 链接；小节名使用 Keep a Changelog 的六个英文类别（`Added
 
 ### Fixed
 
-- 工作台遇到无法按 UTF-8 读取的文稿时提示检查编码，避免保存时把原文改成乱码。
-- 文稿大小按实际 UTF-8 字节计算，含大量引号、反斜杠的文稿不会再因传输时转义而被误判为超过 2 MiB。
-- 修复 Dashboard 在手机上从目录返回同一份文稿时误提示丢弃草稿的问题。切换文稿等待期间暂停输入，避免新输入随原稿被替换。保存与切换重叠时，冲突只会在原稿上处理。保存期间撤销仍会保留未保存提示。
+- **ClawHub 的 `story` 安装说明改为指向当前版本的配套技能**。0.14.1 的说明仍让人安装旧版 `story-long-write`、`story-setup` 与 `story-short-write`，现分别改为 1.2.50、1.2.54、1.2.63；`story` 包版本为 1.0.92。从 GitHub 或 `npx skills` 安装的不受影响。
+
+## [0.14.1] - 2026-12-29
+
+本版完成了全部 58 份主流短篇与长篇题材包的实证升级，并修复了本地 Dashboard 切稿与保存时的草稿保护与 UTF-8 编码校验问题。已有书稿、设定、大纲和追踪记录无需迁移；如希望把新版长篇题材包同步到既有项目的部署副本，更新技能包后在项目根目录重跑一次 `/story-setup`（Codex 用 `$story-setup`）即可。
+
+### Changed
+
+- **全量升级 58 份短篇与长篇题材包（22 份短篇 + 36 份长篇）**。围绕四阶段剧情推进、大白话常见桥段与高频连环组合，统一重构 22 份短篇题材包与 36 份长篇题材包，并同步至各端部署副本。（#611–#613, #615–#626, #638–#646, #648, #650–#652）
+
+### Fixed
+
+- **加强本地 Dashboard 草稿保护与文稿编码校验**。遇到无法按 UTF-8 读取的文稿时提示检查编码，避免保存时把原文改成乱码；文稿大小按实际 UTF-8 字节计算，含大量引号、反斜杠的文稿不再因传输转义被误判为超过 2 MiB；修复移动端从目录返回同一份文稿时误提示丢弃草稿的问题，切换文稿等待期间暂停输入，保存与切换重叠时仅在原稿处理冲突，保存期间撤销仍保留未保存提示。（#649）
+- **清理文档失效入口**。移除中英文 README 中的 Telegram 徽章。（#610）
 
 ## [0.14.0] - 2026-12-21
 
@@ -1660,7 +1671,8 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 - 初始版本：长篇/短篇写作、拆文、扫榜、去 AI 味、浏览器操控
 - 用 52000+ 本真实数据增强知识库
 
-[Unreleased]: https://github.com/zenstory-ai/oh-story/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/zenstory-ai/oh-story/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/zenstory-ai/oh-story/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/zenstory-ai/oh-story/compare/v0.13.5...v0.14.0
 [0.13.5]: https://github.com/zenstory-ai/oh-story/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/zenstory-ai/oh-story/compare/v0.13.3...v0.13.4
