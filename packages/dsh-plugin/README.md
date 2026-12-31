@@ -3,7 +3,7 @@
 把 [oh-story-claudecode](https://github.com/zenstory-ai/oh-story-claudecode) 的网文写作能力搬进
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的插件。
 
-> **当前状态：v0.2.12** —— 14 个 skill 随包交付（vendored + parity 校验，#7）；写作闭环核心的确定性
+> **当前状态：v0.2.13** —— 14 个 skill 随包交付（vendored + parity 校验，#7）；写作闭环核心的确定性
 > 脚本封装为 8 个 `oh_story_*` 工具（#8）；本机装机的两种 spec、真实业务结果与边界补测见
 > [`docs/verification/2026-10-05-machine-smoke.md`](docs/verification/2026-10-05-machine-smoke.md)。
 >
@@ -26,6 +26,15 @@
 > 检测器拆出 `ai-patterns-long.js` / `ai-patterns-short.js` 并新增 `--mode=auto|long|short`、拆文与
 > review/deslop 流程重整、dashboard 改版；白名单同步 291 个文件（24 新增 / 10 删除 / 255 修改 / 2 改名），
 > 随包 skills 重新同步为 **355 个文件逐字节相同**。
+>
+> **v0.2.13 跟上上游 v0.14.1（题材包收官 + 百章标杆升阶桥段 + ClawHub 安装说明修正）**：上游 6 个提交
+> （`1997a66..21c5048`）：长篇收官批 12 份题材包（L05/L14/L22/L24/L27/L28/L29/L30/L31/L33/L34/L37）升级、
+> 都市高武异能 / 历史架空权谋 / 女频年代军婚补第 51–100 章升阶桥段、精修传统玄幻仙侠与古言宅斗重生百章标杆；
+> ClawHub 的 `story` 配套技能说明改指当前版本（`story` 1.0.92，`story-long-write` 1.2.50 / `story-setup` 1.2.54 /
+> `story-short-write` 1.2.63）；`skills/story/VERSION` 升 `0.14.1`，`current-contract.json` 与 `agents_version`
+> 未变（1.3.19 / 51）。白名单同步 43 个文件（34 个题材包 reference 副本、`skills/story/VERSION`、CHANGELOG、
+> doc-budget.json、publish.json 与 5 个插件/市场清单元数据），随包 skills 仍为 **355 个文件逐字节相同**；
+> DSH 兼容范围不变（peer `^0.2.0-rc.2 || ^0.3.0-rc.2 || ^0.4.0-rc.1`，7 个基线），8 个工具执行链零改动。
 >
 > **v0.2.12 兼容 DSH `0.4.0-rc.1`，并跟上上游 21 个提交（题材包 v2.1 实证升级 + Dashboard 草稿/编码修复）**：
 > `peerDependencies` 范围扩为 `^0.2.0-rc.2 || ^0.3.0-rc.2 || ^0.4.0-rc.1`（原来的 `^0.3.0-rc.2` 只覆盖到
@@ -208,7 +217,7 @@ Done in 365ms using pnpm v11.7.0
 ```powershell
 cd <本目录>
 npm pack --pack-destination <输出目录>
-dsh plugin --profile <profile> add "<输出目录>\dsh-oh-story-claudecode-0.2.12.tgz"
+dsh plugin --profile <profile> add "<输出目录>\dsh-oh-story-claudecode-0.2.13.tgz"
 ```
 
 实测输出（`npm pack`，2026-10-18 v0.2.2）：
@@ -299,7 +308,7 @@ npm script 别名，`npm test` 一次跑前四项；前提是 PATH 里有 `pnpm`
 仓库级守卫（根目录，环境见仓库 `AGENTS.md`）：`python scripts/lint-repo.py`（static / contracts / shared /
 numbering 四合一，v0.11.0 起替代 7 条旧脚本）、`node scripts/check-doc-budget.mjs`、
 `python scripts/check-plugin-packaging.py`、`bash scripts/check-story-setup-deployment.sh`——本子包对它们零影响
-（#10 逐个扫描面取证），上述四类在 v0.2.12 收尾时全绿。
+（#10 逐个扫描面取证），上述四类在 v0.2.13 收尾时全绿。
 
 ## 类型声明
 
